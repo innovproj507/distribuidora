@@ -83,7 +83,15 @@
                     'borrador'    => 'bg-gray-400',
                     'cancelado'   => 'bg-red-500',
                 ];
-                $badgeClass = $badgeMap[$t['estado']] ?? 'bg-gray-400';
+                $badgeClass = ($badgeMap[$t['estado']] ?? 'bg-gray-400') . ' text-white';
+                // Texto e ícono de la etiqueta de estado
+                [$badgeTxt, $badgeIcon] = match ($t['estado']) {
+                    'recibido'    => ['Recibido', 'fa-check'],
+                    'en_transito' => ['En tránsito', 'fa-truck'],
+                    'borrador'    => ['Borrador', 'fa-pen'],
+                    'cancelado'   => ['Cancelado', 'fa-ban'],
+                    default       => [ucfirst(str_replace('_', ' ', (string) $t['estado'])), 'fa-circle'],
+                };
             ?>
             <tr class="hover:bg-sky-50/40 transition-colors group">
 
