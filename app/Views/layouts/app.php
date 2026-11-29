@@ -139,11 +139,11 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
         .sb-link:hover { background:#0f4a2e; color:#fff; }
         .sb-ico { width:2rem; flex-shrink:0; text-align:left; color:#a7d7b5; font-size:.95rem; }
         .sb-flecha { margin-left:auto; color:#86c79a; font-size:.9rem; }
-        .sb-sub { background:#16603f; border-left:4px solid #5fd08a; }
+        .sb-sub { background:#16603f; border-left:4px solid #f97316; }
         .sb-sub .sb-link { background:#16603f; border-top:1px solid #227a52; padding-left:1.6rem; color:#e5e7eb; font-size:.84rem; }
         .sb-sub .sb-link:hover { background:#1d7149; }
-        .sb-link.sb-activo, .sb-sub .sb-link.sb-activo { background:#2e9e4f; color:#fff; }
-        .sb-link.sb-activo .sb-ico { color:#fff; }
+        .sb-link.sb-activo, .sb-sub .sb-link.sb-activo { background:#f4a95c; color:#0a3320; font-weight:700; }
+        .sb-link.sb-activo .sb-ico { color:#0a3320; }
         /* Menú contraído: una sola clase en el aside decide todo (sin depender de varios x-show) */
         .sb-colapsado .sb-texto, .sb-colapsado .sb-flecha, .sb-colapsado .sb-sub, .sb-colapsado .sb-nombre-bloque { display:none !important; }
         .sb-colapsado .sb-link { justify-content:center; padding-left:0; padding-right:0; }
@@ -153,9 +153,10 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
 
         /* Filas alternas blanco / celeste en todas las tablas. :where() no suma especificidad,
            así que las filas con color propio (rosado sin stock, amarillo, seleccionada) lo conservan. */
-        :where(main table > tbody > tr:nth-child(even)) { background-color:#e6f3fb; }
+        :where(main table > tbody > tr:nth-child(even)) { background-color:#f4f6f8; }
         :where(main table > tbody > tr:nth-child(odd))  { background-color:#ffffff; }
-        main table > tbody > tr { border-top:1px solid #a9d3ee !important; }   /* línea entre filas celeste más oscuro */
+        main table > tbody > tr { border-top:1px solid #e5e9ee !important; }   /* línea entre filas celeste más oscuro */
+        :where(main table > tbody > tr:hover) { background-color:#eaf5ee; }   /* al pasar el cursor: un toque de verde */
     </style>
     <?= $this->renderSection('extra_css') ?>
 </head>
@@ -210,6 +211,11 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
                     <a href="/ventas/pos" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-900 transition shadow-sm shadow-slate-800/30">
                         <i class="fas fa-cash-register"></i> POS
                     </a>
+                    <?php if (\App\Libraries\Auth::can('productos.ver')): ?>
+                    <a href="/inventario" class="flex items-center gap-1.5 px-3 py-1.5 bg-orange-500 text-white rounded-lg text-xs font-bold hover:bg-orange-600 transition shadow-sm shadow-orange-500/30">
+                        <i class="fas fa-box"></i> PRODUCTOS
+                    </a>
+                    <?php endif; ?>
                 </div>
 
                 <div class="flex-1"></div>

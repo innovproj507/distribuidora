@@ -6,6 +6,15 @@
  */
 $tienda = (string) ($sucursal_actual['nombre'] ?? 'Tienda');
 $jsonAttr = fn ($v) => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$estadoPedido = function (array $h) use (&$estados): array {
+    if ($h['estado'] === 'pendiente') {
+        $ps = (string) ($h['pedido_estado'] ?? 'enviado');
+        if ($ps === 'en_compra') return ['Comprando ' . (int) $h['comprados'] . '/' . (int) $h['lineas'], 'bg-sky-100 text-sky-800'];
+        if ($ps === 'comprado')  return ['Comprado · por recibir', 'bg-violet-100 text-violet-800'];
+        return ['Enviado', 'bg-amber-100 text-amber-800'];
+    }
+    return $estados[$h['estado']] ?? [$h['estado'], 'bg-gray-100 text-gray-600'];
+};
 $estados = ['pendiente' => ['Pendiente', 'bg-amber-100 text-amber-800'], 'parcialmente_recibida' => ['Llegó una parte', 'bg-sky-100 text-sky-800'],
             'recibida' => ['Recibido', 'bg-emerald-100 text-emerald-800'], 'cancelada' => ['Anulado', 'bg-gray-100 text-gray-500']];
 ?>
@@ -41,11 +50,11 @@ $estados = ['pendiente' => ['Pendiente', 'bg-amber-100 text-amber-800'], 'parcia
       <div class="bg-white p-3 rounded-2xl shadow-sm border border-gray-100 space-y-2.5 <?= $movil ? 'sticky top-0 z-10' : '' ?>">
         <div class="relative">
           <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-          <input type="search" id="ped-buscar" placeholder="Buscar producto, código o código de barras…" autocomplete="off"
+          <input type="search" id="ped-buscar" placeholder="Escribe el nombre o código del producto, o escanéalo…" autocomplete="off" autofocus
                  class="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
         </div>
         <div class="flex gap-2 overflow-x-auto text-xs font-semibold -mx-1 px-1 pb-0.5" id="ped-filtros">
-          <button type="button" data-f="todos" class="ped-f px-3 py-1.5 rounded-full border whitespace-nowrap">Todos</button>
+          <button type="button" data-f="todos" class="ped-f px-3 py-1.5 rounded-full border whitespace-nowrap"><i class="fas fa-magnifying-glass mr-1"></i>Buscar</button>
           <button type="button" data-f="sug" class="ped-f px-3 py-1.5 rounded-full border whitespace-nowrap">⚠ Faltan / sugeridos (<span id="ped-n-sug">0</span>)</button>
           <button type="button" data-f="sel" class="ped-f px-3 py-1.5 rounded-full border whitespace-nowrap">✓ En el pedido (<span id="ped-n-sel">0</span>)</button>
         </div>
@@ -106,11 +115,12 @@ $estados = ['pendiente' => ['Pendiente', 'bg-amber-100 text-amber-800'], 'parcia
           <p class="px-4 py-6 text-center text-sm text-gray-400">Todavía no hay pedidos de esta tienda.</p>
         <?php else: ?>
           <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto">
-            <?php foreach ($historial as $h): [$txt, $cls] = $estados[$h['estado']] ?? [$h['estado'], 'bg-gray-100 text-gray-600']; ?>
+            <?php foreach ($historial as $h): [$txt, $cls] = $estadoPedido($h); ?>
               <div class="px-4 py-2.5 flex items-center gap-2">
                 <div class="flex-1 min-w-0">
                   <a href="<?= esc($urlCompra . (int) $h['compra_id']) ?>" class="font-mono text-xs font-semibold text-sky-700"><?= esc($h['numero_factura']) ?></a>
                   <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold <?= $cls ?>"><?= esc($txt) ?></span>
+                  <span class="text-[10px] text-slate-500"><i class="fas fa-truck"></i> <?= esc($h['proveedor']) ?></span>
                   <p class="text-[11px] text-gray-400"><?= date('d/m/Y H:i', strtotime((string) $h['fecha_registro'])) ?> · <?= (int) $h['lineas'] ?> productos<?= $h['username'] ? ' · ' . esc($h['username']) : '' ?></p>
                 </div>
                 <button type="button" onclick="Pedido.repetir(<?= (int) $h['compra_id'] ?>)" class="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-semibold" title="Cargar estas cantidades para un pedido nuevo">Repetir</button>
@@ -184,9 +194,31 @@ const Pedido = (() => {
   const porId = {};
   CATALOGO.forEach(p => { porId[p.id] = p; p._q = norm(p.n + ' ' + p.c + ' ' + p.b); });
   const categorias = [...new Set(CATALOGO.map(p => p.cat))];
+  const proveedores = [...new Set(CATALOGO.map(p => p.pvn || 'Sin proveedor'))].sort((a, b) => a.localeCompare(b, 'es'));
 
   // estado: {id: {q, u, nota}}, nuevos: [{nombre, cantidad, unidad}]
   let sel = {}, nuevos = [], filtro = 'todos', busqueda = '', abiertas = {};
+  let parsed = {q: 0, texto: '', unidad: ''};
+
+  /** Escribir como en el WhatsApp: "4 sandias", "1 saco zapallo", "20 lb muslo", "1/4 acido". */
+  const UNIDADES = ['saco', 'caja', 'bulto', 'lb', 'libra', 'mazo', 'tira', 'docena', 'paquete', 'paca', 'galon', 'galón', 'und', 'unidad', 'tarro', 'bolsa', 'atado', 'cesta', 'quintal', 'qq'];
+  function singular(w) { w = norm(w); return w.replace(/(es|s)$/, m => (w.length > 3 ? '' : m)); }
+  function parsear(t) {
+    const m = String(t || '').trim().match(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s+(.+)$/);
+    if (!m) return {q: 0, texto: String(t || ''), unidad: ''};
+    let q = m[1];
+    if (q.includes('/')) { const [a, b] = q.split('/').map(Number); q = b ? a / b : 0; } else q = parseFloat(q.replace(',', '.'));
+    let texto = m[2], unidad = '';
+    const w = texto.split(/\s+/);
+    if (w.length > 1 && UNIDADES.includes(singular(w[0]))) { unidad = singular(w[0]); texto = w.slice(1).join(' '); }
+    return {q: Math.round(q * 100) / 100, texto, unidad};
+  }
+  /** Presentación del producto que corresponde a la palabra escrita (saco, caja…), o la que ya tenía. */
+  function presPara(p, unidad, defecto) {
+    if (!unidad) return defecto;
+    const x = (p.pres || []).find(u => singular(u.n).startsWith(unidad) || unidad.startsWith(singular(u.n)));
+    return x ? x.id : defecto;
+  }
 
   function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
   function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
@@ -217,7 +249,8 @@ const Pedido = (() => {
 
   // ── Render del catálogo ───────────────────────────────────────────────────
   function visibles() {
-    const q = norm(busqueda).trim().split(/\s+/).filter(Boolean);
+    // sandias → sandia, limones → limon: se busca por la raíz para encontrar el singular
+    const q = norm(parsed.texto).trim().split(/\s+/).filter(Boolean).map(w => w.length > 3 ? w.replace(/(es|s)$/, '') : w);
     return CATALOGO.filter(p => (!q.length || q.every(w => p._q.includes(w)))
       && (filtro !== 'sug' || p.sug > 0) && (filtro !== 'sel' || sel[p.id]));
   }
@@ -236,9 +269,11 @@ const Pedido = (() => {
           <p class="font-semibold text-sm text-gray-900 leading-tight">${esc(p.n)}</p>
           <div class="flex flex-wrap gap-1 mt-1 text-[11px]">
             <span class="font-mono text-gray-400">${esc(p.c)}</span>
+            <span class="px-1.5 rounded bg-slate-100 text-slate-600">${esc(p.pvn || 'Sin proveedor')}</span>
             <span class="px-1.5 rounded ${nivel}">Hay ${esc(desglose(p))}</span>
             ${p.v30 > 0 ? `<span class="px-1.5 rounded bg-sky-50 text-sky-700">Vende ~${num(p.v30 / 30 * 7)} ${esc(p.um)}/sem</span>` : ''}
-            ${sug > 0 && !s ? `<button type="button" onclick="Pedido.poner(${p.id}, ${sug}, ${u})" class="px-1.5 rounded bg-amber-400 text-amber-950 font-semibold">Pedir ${sug} ${esc(nombreUnidad(p, u, sug))}</button>` : ''}
+            ${parsed.q > 0 && !s ? `<button type="button" onclick="Pedido.poner(${p.id}, ${parsed.q}, ${presPara(p, parsed.unidad, u)})" class="px-1.5 rounded bg-emerald-600 text-white font-bold">Pedir ${num(parsed.q)} ${esc(nombreUnidad(p, presPara(p, parsed.unidad, u), parsed.q))}</button>` : ''}
+            ${sug > 0 && !s && !parsed.q ? `<button type="button" onclick="Pedido.poner(${p.id}, ${sug}, ${u})" class="px-1.5 rounded bg-amber-400 text-amber-950 font-semibold">Pedir ${sug} ${esc(nombreUnidad(p, u, sug))}</button>` : ''}
           </div>
         </div>
       </div>
@@ -257,29 +292,24 @@ const Pedido = (() => {
 
   function render() {
     const lista = document.getElementById('ped-lista');
-    const vis = visibles();
-    const auto = busqueda.trim() !== '' || filtro !== 'todos';
-    let html = '';
-    categorias.forEach(cat => {
-      const prods = vis.filter(p => p.cat === cat);
-      if (!prods.length) return;
-      const abierta = auto || abiertas[cat];
-      const elegidos = CATALOGO.filter(p => p.cat === cat && sel[p.id]).length;
-      const faltan = prods.filter(p => p.sug > 0).length;
-      html += `<div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <button type="button" onclick="Pedido.categoria(${categorias.indexOf(cat)})" class="w-full px-4 py-3 flex items-center justify-between text-left ${abierta ? 'bg-emerald-50/70 border-b border-gray-100' : ''}">
-          <span class="flex items-center gap-2 flex-wrap">
-            <span class="font-bold text-gray-800 text-sm">${esc(cat)}</span>
-            <span class="text-xs text-gray-400">(${prods.length})</span>
-            ${elegidos ? `<span class="bg-emerald-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">${elegidos} en el pedido</span>` : ''}
-            ${faltan && filtro !== 'sug' ? `<span class="bg-amber-100 text-amber-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">${faltan} por pedir</span>` : ''}
-          </span>
-          <i class="fas fa-chevron-down text-gray-400 transition ${abierta ? 'rotate-180' : ''}"></i>
-        </button>
-        ${abierta ? `<div class="divide-y divide-gray-100">${(auto ? prods.slice(0, 150) : prods).map(fila).join('')}</div>` : ''}
+    const buscando = busqueda.trim() !== '';
+    if (filtro === 'todos' && !buscando) {
+      lista.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-gray-300 p-8 text-center">
+        <i class="fas fa-magnifying-glass text-3xl text-gray-300 mb-2"></i>
+        <p class="font-semibold text-gray-700">Busca lo que necesitas pedir</p>
+        <p class="text-sm text-gray-400 mt-1">Escribe el nombre o el código, o escanea el código de barras. Con <b>Faltan / sugeridos</b> ves solo lo que está por acabarse.</p>
       </div>`;
-    });
-    lista.innerHTML = html || `<div class="bg-white rounded-2xl p-8 text-center text-gray-500 text-sm border border-gray-100">No hay productos con ese filtro.</div>`;
+      return;
+    }
+    const vis = visibles();
+    const MAX = 40;
+    const prods = filtro === 'todos' ? vis.slice(0, MAX) : vis;
+    if (!prods.length) {
+      lista.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-gray-500 text-sm border border-gray-100">No hay productos con “${esc(busqueda.trim())}”. Si no está en el sistema, agrégalo abajo como producto nuevo.</div>`;
+      return;
+    }
+    const mas = filtro === 'todos' && vis.length > MAX ? `<p class="px-4 py-2 text-xs text-center text-gray-400 bg-gray-50">Mostrando ${MAX} de ${vis.length}. Escribe más para afinar.</p>` : '';
+    lista.innerHTML = `<div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"><div class="divide-y divide-gray-100">${prods.map(fila).join('')}</div>${mas}</div>`;
   }
 
   // ── Resumen y mensaje ─────────────────────────────────────────────────────
@@ -290,10 +320,10 @@ const Pedido = (() => {
     const l = [`*PEDIDO · ${TIENDA.toUpperCase()}*`, `Pedido ${numero || MARCA} · ${hoy}`];
     if (USUARIO) l.push(`Lo hizo: ${USUARIO}`);
     const items = elegidos();
-    categorias.forEach(cat => {
-      const de = items.filter(p => p.cat === cat);
+    proveedores.forEach(prov => {
+      const de = items.filter(p => (p.pvn || 'Sin proveedor') === prov);
       if (!de.length) return;
-      l.push('', `*${cat}*`);
+      l.push('', `*${prov}*`);
       de.forEach(p => { const s = sel[p.id]; l.push(`• ${num(s.q)} ${nombreUnidad(p, s.u, s.q)} ${p.n}${s.nota ? ` _(${s.nota})_` : ''}`); });
     });
     if (nuevos.length) {
@@ -316,7 +346,12 @@ const Pedido = (() => {
     document.getElementById('ped-n-sug').textContent = CATALOGO.filter(p => p.sug > 0).length;
     document.getElementById('ped-enviar').disabled = items.length === 0;
 
-    let html = items.map(p => { const s = sel[p.id]; return `<div class="flex items-start gap-2 text-sm">
+    let html = '';
+    const ordenados = [...items].sort((a, b) => (a.pvn || '').localeCompare(b.pvn || '', 'es') || a.n.localeCompare(b.n, 'es'));
+    let provActual = null;
+    html += ordenados.map(p => { const s = sel[p.id];
+      const cab = (p.pvn || 'Sin proveedor') !== provActual ? (provActual = (p.pvn || 'Sin proveedor'), `<p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 pt-1.5"><i class="fas fa-truck mr-1"></i>${esc(provActual)} <span class="font-normal normal-case text-slate-400">· una compra aparte</span></p>`) : '';
+      return cab + `<div class="flex items-start gap-2 text-sm">
         <span class="font-bold text-emerald-700 whitespace-nowrap">${num(s.q)} ${esc(nombreUnidad(p, s.u, s.q))}</span>
         <span class="flex-1 min-w-0 text-gray-800">${esc(p.n)}${s.nota ? ` <i class="text-gray-400">(${esc(s.nota)})</i>` : ''}
           <input type="text" maxlength="80" value="${esc(s.nota || '')}" placeholder="+ nota" onchange="Pedido.nota(${p.id}, this.value)" class="hidden sm:block mt-0.5 w-full text-xs text-gray-500 border-0 border-b border-dashed border-gray-200 px-0 py-0.5 focus:ring-0 focus:border-emerald-500">
@@ -403,7 +438,22 @@ const Pedido = (() => {
         }
       } catch (e) {}
       if (categorias.length) abiertas[categorias[0]] = true;
-      document.getElementById('ped-buscar').addEventListener('input', e => { busqueda = e.target.value; render(); });
+      document.getElementById('ped-buscar').addEventListener('input', e => { busqueda = e.target.value; parsed = parsear(busqueda); render(); });
+      document.getElementById('ped-buscar').addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const t = norm(parsed.texto).trim(); if (!t) return;
+        const exacto = CATALOGO.find(p => norm(p.c) === t || norm(p.b).split(' ').includes(t));
+        const unico = visibles();
+        // con cantidad escrita ("4 sandias") se agrega el primero que coincide; sin cantidad, solo si es único
+        const p = exacto || (unico.length === 1 || (parsed.q > 0 && unico.length > 0) ? unico[0] : null);
+        if (!p) { toast(unico.length ? 'Toca el producto que quieres' : 'No se encontró'); return; }
+        const u = presPara(p, parsed.unidad, sel[p.id] ? sel[p.id].u : p.pd);
+        const q = parsed.q > 0 ? parsed.q : (sel[p.id]?.q || 0) + 1;
+        poner(p.id, q, u);
+        toast('+' + num(q) + ' ' + p.n);
+        busqueda = ''; parsed = parsear(''); e.target.value = ''; render(); e.target.focus();
+      });
       document.getElementById('ped-notas').addEventListener('input', resumen);
       document.querySelectorAll('.ped-f').forEach(b => b.addEventListener('click', () => { filtro = b.dataset.f; marcarFiltro(); render(); }));
       if (window.LectorTeclado) LectorTeclado.escuchar(codigo => {

@@ -93,6 +93,7 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     $routes->post('compras/sugerencias/(:num)/convertir', 'OrdenCompraAutoController::convertir/$1', ['filter' => 'permiso:sugerencias.gestionar']);
     $routes->post('compras/sugerencias/(:num)/descartar', 'OrdenCompraAutoController::descartar/$1', ['filter' => 'permiso:sugerencias.gestionar']);
     $routes->get('compras/(:num)', 'CompraController::detalle/$1', ['filter' => 'permiso:compras.ver']);
+    $routes->get('compras/(:num)/factura/(:num)', 'CompradorController::verFactura/$1/$2', ['filter' => 'permiso:compras.ver']);
     $routes->get('compras/(:num)/editar', 'CompraController::editar/$1', ['filter' => 'permiso:compras.crear']);
     $routes->post('compras/(:num)/actualizar', 'CompraController::actualizar/$1', ['filter' => 'permiso:compras.crear']);
     $routes->post('compras/(:num)/anular', 'CompraController::anular/$1', ['filter' => 'permiso:compras.crear']);

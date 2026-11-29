@@ -16,46 +16,6 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
 }, $clientes ?? []));
 ?>
 
-<!-- Métricas -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Total Ventas</p>
-                <h3 class="text-xl font-extrabold mt-1 truncate">$<?= number_format((float)($total_ventas ?? 0), 2) ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-sack-dollar"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-blue-500 to-blue-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Cantidad</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= (int)($cantidad_ventas ?? 0) ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-receipt"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-red-500 to-red-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Promedio</p>
-                <h3 class="text-xl font-extrabold mt-1 truncate">$<?= number_format((float)($promedio_venta ?? 0), 2) ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-chart-line"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-orange-500 to-orange-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Ventas Hoy</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= (int)($ventas_hoy_count ?? 0) ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-calendar-day"></i></span>
-        </div>
-    </div>
-</div>
-
 <!-- Filtros + acciones -->
 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
     <form method="get" id="ventas-search-form" class="flex flex-wrap items-end gap-3">

@@ -13,6 +13,14 @@ class Permisos extends BaseConfig
     public array $roles = 
     [
     
+        // Comprador en la ciudad: trabaja solo desde la app del celular. Ve los pedidos de las tiendas,
+        // marca lo que compra (cantidad y costo reales) y termina la compra. No vende ni toca inventario.
+        'comprador' => [
+            'compras.ver',
+            'compras.comprar',
+            'productos.ver',
+        ],
+
         'cajero' => [
             'dashboard.ver',
             'pos.usar',
@@ -134,6 +142,7 @@ class Permisos extends BaseConfig
         ],
     
         'gerente' => [
+            'compras.comprar',
             'costos.ver',
             'dashboard.ver',
             'pos.usar',

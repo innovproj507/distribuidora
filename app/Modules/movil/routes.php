@@ -54,6 +54,13 @@ $routes->group('m', ['filter' => ['movilauth', 'sucursal']], static function ($r
     $routes->post('api/pedidos/guardar', 'PedidoController::guardar');
     $routes->post('api/pedidos/config', 'PedidoController::config');
     $routes->get('api/pedidos/(:num)', 'PedidoController::detalle/$1');
+    // Comprador en la ciudad: lista de compras de los pedidos de las tiendas
+    $routes->get('comprar', 'CompradorController::lista', ['filter' => 'permiso:compras.comprar']);
+    $routes->get('comprar/(:num)', 'CompradorController::pedido/$1', ['filter' => 'permiso:compras.comprar']);
+    $routes->post('api/comprar/(:num)/linea', 'CompradorController::marcar/$1', ['filter' => 'permiso:compras.comprar']);
+    $routes->post('api/comprar/(:num)/terminar', 'CompradorController::terminar/$1', ['filter' => 'permiso:compras.comprar']);
+    $routes->post('api/comprar/(:num)/factura', 'CompradorController::subirFactura/$1', ['filter' => 'permiso:compras.comprar']);
+    $routes->get('api/compra/(:num)/factura/(:num)', 'CompradorController::verFactura/$1/$2', ['filter' => 'permiso:compras.ver,compras.comprar']);
     $routes->get('traslados', 'MovilController::traslados');
     $routes->get('api/traslado/(:num)', 'MovilApiController::traslado/$1');
     $routes->post('api/traslado', 'MovilApiController::enviarTraslado');

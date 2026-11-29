@@ -24,6 +24,13 @@ $ec = $estadoCompra[$compra['estado']] ?? [ucfirst((string) $compra['estado']), 
     </div>
   </div>
   <?php if (!empty($compra['notas'])): ?><p class="text-xs mt-2" style="color:var(--ink-soft)"><?= esc($compra['notas']) ?></p><?php endif; ?>
+  <?php $fotosFactura = json_decode((string) ($compra['comprobantes'] ?? ''), true) ?: []; if ($fotosFactura): ?>
+  <div class="flex gap-2 mt-2 flex-wrap">
+    <?php foreach ($fotosFactura as $i => $f): ?>
+      <a href="/m/api/compra/<?= (int) $compra['compra_id'] ?>/factura/<?= (int) $i ?>" target="_blank"><img src="/m/api/compra/<?= (int) $compra['compra_id'] ?>/factura/<?= (int) $i ?>" alt="Factura <?= $i + 1 ?>" class="w-14 h-14 rounded-lg object-cover border"></a>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
 </div>
 
 <?php if (!empty($porEnviar) && $puedeEnviar): foreach ($porEnviar as $b): ?>

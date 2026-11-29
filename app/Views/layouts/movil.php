@@ -71,6 +71,13 @@ $inicial     = mb_strtoupper(mb_substr($auth['name'] ?? 'U', 0, 1, 'UTF-8'), 'UT
       <span class="navline"></span>
     </a>
   <?php endif; ?>
+  <?php if (Auth::can('compras.comprar')): ?>
+    <a href="/m/comprar" class="<?= $navClase('comprar') ?>">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.5 3h2l2.4 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 7H6"/></svg>
+      <span class="text-[10px]">Comprar</span>
+      <span class="navline"></span>
+    </a>
+  <?php endif; ?>
   <div class="w-14"></div>
   <?php if (Auth::can('clientes.ver')): ?>
     <a href="/m/clientes" class="<?= $navClase('clientes') ?>">

@@ -110,9 +110,9 @@
         @keyframes toastIn { from { opacity:0; transform:translateX(2rem); } to { opacity:1; transform:translateX(0); } }
         /* Filas alternas blanco / celeste en el carrito y la búsqueda, como en el resto del sistema.
            :where() no suma especificidad: las filas rosadas (sin stock) o amarillas conservan su color. */
-        :where(#posTable, #cuerpo-busqueda) > tr:where(:nth-child(even)) { background-color:#e6f3fb; }
+        :where(#posTable, #cuerpo-busqueda) > tr:where(:nth-child(even)) { background-color:#f4f6f8; }
         :where(#posTable, #cuerpo-busqueda) > tr:where(:nth-child(odd))  { background-color:#ffffff; }
-        #posTable > tr, #cuerpo-busqueda > tr { border-top:1px solid #a9d3ee !important; }
+        #posTable > tr, #cuerpo-busqueda > tr { border-top:1px solid #e5e9ee !important; }
     </style>
 </head>
 
@@ -956,7 +956,7 @@
                     }
 
                     // Resalta stock bajo (1 unidad) en amarillo pastel y sin stock (0) en rojo pastel
-                    const filaColor = stock === 0 ? 'bg-red-50 hover:bg-red-100' : (stock === 1 ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-sky-100');
+                    const filaColor = stock === 0 ? 'bg-red-50 hover:bg-red-100' : (stock === 1 ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-green-50');
                     const tr = document.createElement('tr');
                     tr.className = filaColor + " transition-colors";
                     tr.innerHTML = `
@@ -1153,7 +1153,7 @@
             carrito.forEach((item, i) => {
                 const tr = document.createElement('tr');
                 const falta = sinStockSuficiente(item);
-                tr.className = (falta ? "bg-rose-100 hover:bg-rose-200/70" : "hover:bg-sky-100") + " transition receipt-font";
+                tr.className = (falta ? "bg-rose-100 hover:bg-rose-200/70" : "hover:bg-green-50") + " transition receipt-font";
                 if (falta) tr.title = item.stock <= 0 ? 'Sin stock en este depósito' : 'Stock insuficiente: hay ' + fmtCant(item.stock);
                 tr.dataset.fila = i;
                 const descPct = item.descuento_pct || 0;

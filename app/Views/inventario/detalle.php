@@ -44,7 +44,8 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
     .pd-tabla th { background:#14532d; color:#fff; text-align:center; padding:.55rem .75rem; border:1px solid #14532d; font-weight:700; }
     .pd-tabla td { border:1px solid #ddd; padding:.5rem .75rem; }
     .pd-tabla tr:nth-child(even) td { background:#fafafa; }
-    .pd-h3 { font-weight:700; color:#333; margin:1.5rem 0 .5rem; font-size:1rem; }
+    .pd-h3 { font-weight:700; color:#333; margin:1.25rem 0 .5rem; font-size:1rem; }
+    .pd-h3:first-child { margin-top:0; }
 </style>
 
 <div class="w-full pd">
@@ -68,7 +69,7 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
     </div>
     <div class="px-4 py-2.5 border-b border-gray-200 text-sm text-gray-700" style="background:#f5f5f5">Detalles de Producto</div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-2 p-4">
+    <div class="grid grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)_minmax(0,1.05fr)] gap-x-6 gap-y-4 p-4">
 
         <!-- Izquierda: foto y cantidades por almacén -->
         <div>
@@ -81,6 +82,10 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
             <div class="inline-flex flex-col items-center justify-center w-40 h-32 border border-dashed border-gray-300 rounded text-gray-300"><i class="fas fa-camera text-3xl mb-1"></i><span class="text-xs">Sin foto</span></div>
             <?php endif; ?>
 
+        </div>
+
+        <!-- Centro: cantidades por almacén y presentaciones -->
+        <div>
             <h3 class="pd-h3">Cantidades en Almacén</h3>
             <table class="pd-tabla">
                 <thead><tr>
@@ -127,10 +132,10 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
 
         <!-- Derecha: código de barras, QR y datos -->
         <div>
-            <div class="flex flex-wrap items-center justify-end gap-x-6 gap-y-2 px-3 py-3">
-                <span class="text-sm text-gray-700">Código de barras &amp; QR-Code</span>
-                <svg id="codigo-barras" data-valor="<?= esc($codigoBarra, 'attr') ?>" class="max-w-full h-20"></svg>
-                <div id="codigo-qr" data-valor="<?= esc((string) $producto->codigo, 'attr') ?>" class="w-20 h-20"></div>
+            <div class="flex flex-nowrap items-center justify-between gap-4 px-3 py-2">
+                <span class="text-sm text-gray-700 shrink-0">Código de barras &amp; QR-Code</span>
+                <svg id="codigo-barras" data-valor="<?= esc($codigoBarra, 'attr') ?>" class="h-16 w-auto min-w-0 max-w-[52%]"></svg>
+                <div id="codigo-qr" data-valor="<?= esc((string) $producto->codigo, 'attr') ?>" class="w-16 h-16 shrink-0"></div>
             </div>
             <dl>
                 <div class="pd-fila"><dt>Tipo</dt><dd>Estándar</dd></div>
@@ -283,12 +288,12 @@ function confirmarSalidaStock(f) {
     const qr = document.getElementById('codigo-qr');
     try {
         if (window.JsBarcode && barra.dataset.valor) {
-            JsBarcode(barra, barra.dataset.valor, { format: 'CODE128', width: 2, height: 75, margin: 10, fontSize: 14, textMargin: 2, fontOptions: 'bold' });
+            JsBarcode(barra, barra.dataset.valor, { format: 'CODE128', width: 1.6, height: 48, margin: 4, fontSize: 12, textMargin: 2, fontOptions: 'bold' });
         }
     } catch (e) { barra.remove(); }
     try {
         if (window.QRCode && qr.dataset.valor) {
-            new QRCode(qr, { text: qr.dataset.valor, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.M });
+            new QRCode(qr, { text: qr.dataset.valor, width: 64, height: 64, correctLevel: QRCode.CorrectLevel.M });
         }
     } catch (e) { qr.remove(); }
 })();

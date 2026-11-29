@@ -65,7 +65,7 @@ class MovilController extends BaseController
     public function inicio()
     {
         if (!Auth::can('dashboard.ver')) {
-            return redirect()->to('/m/vender');
+            return redirect()->to(Auth::can('compras.comprar') && !Auth::can('pos.usar') ? '/m/comprar' : '/m/vender');
         }
 
         $sucursalId = $this->sucursalId();

@@ -1,46 +1,6 @@
 <?php $this->extend('layouts/app'); ?>
 <?php $this->section('content'); ?>
 
-<!-- Métricas compactas -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-sky-500 to-sky-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Total Productos</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= $totalProductos ?? 0 ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-box"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Categorías</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= $totalCategorias ?? 0 ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-tags"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-amber-500 to-amber-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Stock Bajo</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= $productosStockBajo ?? 0 ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-triangle-exclamation"></i></span>
-        </div>
-    </div>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-red-500 to-red-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Sin Stock</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= $productosSinStock ?? 0 ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-circle-xmark"></i></span>
-        </div>
-    </div>
-</div>
-
 <!-- Filtros + acciones -->
 <?php
 $currentCat    = $_GET['categoria'] ?? '';
@@ -232,7 +192,7 @@ function posCatFilter() {
                 $hoverClass = 'hover:bg-amber-100';
             } else {
                 $bgClass    = '';
-                $hoverClass = 'hover:bg-sky-100';
+                $hoverClass = 'hover:bg-green-50';
             }
             ?>
             <tr class="<?= $bgClass ?> <?= $hoverClass ?> transition-colors">

@@ -87,6 +87,12 @@
                     'cancelada'             => ['bg-red-100 text-red-500',         'Cancelada',             'fa-ban'],
                 ];
                 [$badgeClass, $badgeLabel, $badgeIcon] = $badgeMap[$compra['estado']] ?? ['bg-gray-100 text-gray-500', ucfirst($compra['estado']), 'fa-circle-question'];
+                // Pedido de la tienda que el comprador va atendiendo: se ve en qué paso va
+                if (($compra['origen'] ?? '') === 'pedido' && $compra['estado'] === 'pendiente') {
+                    $paso = (string) ($compra['pedido_estado'] ?? '');
+                    if ($paso === 'en_compra')     { [$badgeClass, $badgeLabel, $badgeIcon] = ['bg-sky-100 text-sky-700', 'Comprando', 'fa-cart-shopping']; }
+                    elseif ($paso === 'comprado')  { [$badgeClass, $badgeLabel, $badgeIcon] = ['bg-violet-100 text-violet-700', 'Comprado · por recibir', 'fa-box-open']; }
+                }
             ?>
             <tr class="hover:bg-sky-50/40 transition-colors group">
 

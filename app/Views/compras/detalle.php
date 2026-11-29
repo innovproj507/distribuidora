@@ -109,6 +109,16 @@ $cancelada = $est === 'cancelada';
                 <span class="text-sm text-gray-600"><?= esc($compra['notas']) ?></span>
             </div>
             <?php endif; ?>
+            <?php $fotosFactura = json_decode((string) ($compra['comprobantes'] ?? ''), true) ?: []; if ($fotosFactura): ?>
+            <div class="flex items-start gap-4 py-2">
+                <label class="text-sm font-semibold text-gray-600 w-44 shrink-0">Fotos de la factura</label>
+                <div class="flex flex-wrap gap-2">
+                    <?php foreach ($fotosFactura as $i => $f): ?>
+                    <a href="/compras/<?= (int) $compra['compra_id'] ?>/factura/<?= (int) $i ?>" target="_blank" title="Abrir la foto"><img src="/compras/<?= (int) $compra['compra_id'] ?>/factura/<?= (int) $i ?>" alt="Factura <?= $i + 1 ?>" class="w-20 h-20 rounded-lg object-cover border border-gray-200"></a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

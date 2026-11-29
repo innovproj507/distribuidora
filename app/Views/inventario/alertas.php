@@ -18,21 +18,6 @@ $prioridadClasses = [
 $prioridadIconos = ['critica' => 'fa-circle-exclamation', 'alta' => 'fa-triangle-exclamation', 'media' => 'fa-flag', 'baja' => 'fa-flag'];
 ?>
 
-<!-- Resumen -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <?php foreach (['critica' => ['Críticas','red','fa-fire'], 'alta' => ['Altas','orange','fa-arrow-up'], 'media' => ['Medias','amber','fa-minus'], 'baja' => ['Bajas','gray','fa-arrow-down']] as $p => [$label, $color, $icon]): ?>
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-<?= $color ?>-500 to-<?= $color ?>-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80"><?= $label ?></p>
-                <h3 class="text-xl font-extrabold mt-1"><?= $resumen[$p] ?? 0 ?></h3>
-            </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas <?= $icon ?>"></i></span>
-        </div>
-    </div>
-    <?php endforeach; ?>
-</div>
-
 <!-- Acciones globales -->
 <?php if (!empty($alertas)): ?>
 <div class="flex items-center justify-between mb-4">

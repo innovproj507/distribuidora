@@ -10,6 +10,7 @@ $rolColors = [
     'auditor'    => 'bg-amber-500 text-white',
     'cajero'     => 'bg-slate-500 text-white',
     'vendedor'   => 'bg-teal-500 text-white',
+    'comprador'   => 'bg-orange-500 text-white',
     'encargado'  => 'bg-violet-500 text-white',
 ];
 // Colores suaves para el selector de rol (el color ya dice el rol de un vistazo)
@@ -20,6 +21,7 @@ $rolSoft = [
     'auditor'    => 'bg-amber-50 text-amber-700 border-amber-200',
     'cajero'     => 'bg-slate-100 text-slate-700 border-slate-200',
     'vendedor'   => 'bg-teal-50 text-teal-700 border-teal-200',
+    'comprador'   => 'bg-orange-50 text-orange-700 border-orange-200',
     'encargado'  => 'bg-violet-50 text-violet-700 border-violet-200',
 ];
 $rolLabels = [
@@ -29,6 +31,7 @@ $rolLabels = [
     'auditor'    => 'Auditor',
     'cajero'     => 'Cajero',
     'vendedor'   => 'Vendedor',
+    'comprador'   => 'Comprador',
     'encargado'  => 'Encargado de tienda',
 ];
 $total     = count($usuarios);
@@ -66,6 +69,7 @@ foreach ($usuarios as $u) {
         'auditor'    => 'bg-amber-500 text-white',
         'cajero'     => 'bg-slate-500 text-white',
         'vendedor'   => 'bg-teal-500 text-white',
+        'comprador'   => 'bg-orange-500 text-white',
         'encargado'  => 'bg-violet-500 text-white',
     ];
     $rolLabels = [
@@ -75,6 +79,7 @@ foreach ($usuarios as $u) {
         'auditor'    => 'Auditor',
         'cajero'     => 'Cajero',
         'vendedor'   => 'Vendedor (celular)',
+        'comprador'   => 'Comprador (celular)',
         'encargado'  => 'Encargado de tienda',
     ];
     ?>
