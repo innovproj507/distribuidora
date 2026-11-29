@@ -133,6 +133,19 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
                     foreach ($formasPago as $fp): $fp = strtoupper(trim($fp)); [$ico, $col, $nom] = $iconoPago[$fp] ?? ['fa-circle-dollar-to-slot', 'bg-gray-100 text-gray-600', ucfirst(strtolower($fp))]; ?>
                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap <?= $col ?>" title="<?= esc($nom) ?>"><i class="fas <?= $ico ?> text-[10px]"></i> <?= esc($nom) ?></span>
                     <?php endforeach; ?>
+                    <?php
+                    // Venta a crédito con abonos: cómo pagó después el cliente
+                    $formasAbono = array_filter(explode(',', (string) ($venta['formas_abono'] ?? '')));
+                    if ($formasAbono):
+                        $nomAbono = array_map(fn($f) => $iconoPago[strtoupper(trim($f))][2] ?? ucfirst(strtolower(trim($f))), $formasAbono); ?>
+                        <span class="inline-flex items-center gap-1 text-xs text-gray-500 whitespace-nowrap" title="Abonos recibidos: <?= esc(implode(', ', $nomAbono)) ?>">
+                            <i class="fas fa-arrow-right text-[10px] text-gray-400"></i>
+                            <?= $venta['estado'] === 'pagada' ? 'pagó con' : 'abonó con' ?>
+                            <?php foreach ($formasAbono as $fa): $fa = strtoupper(trim($fa)); [$ico, $col, $nom] = $iconoPago[$fa] ?? ['fa-circle-dollar-to-slot', 'bg-gray-100 text-gray-600', ucfirst(strtolower($fa))]; ?>
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold <?= $col ?>"><i class="fas <?= $ico ?> text-[10px]"></i> <?= esc($nom) ?></span>
+                            <?php endforeach; ?>
+                        </span>
+                    <?php endif; ?>
                     <?php if (!empty($venta['comprobante'])): ?>
                         <a href="/m/api/venta/<?= (int) $venta['venta_id'] ?>/comprobante?v=<?= md5((string) $venta['comprobante']) ?>" target="_blank" title="Ver comprobante de pago" aria-label="Ver comprobante de pago"
                            class="inline-flex w-8 h-8 rounded-lg items-center justify-center bg-sky-50 text-sky-600 hover:bg-sky-500 hover:text-white transition-colors"><i class="fas fa-paperclip text-sm"></i></a>
