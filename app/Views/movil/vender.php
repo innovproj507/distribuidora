@@ -213,7 +213,7 @@ $puedeDescontar = $maxDescuentoPct > 0;
   <form onsubmit="return crearClienteRapido(event)">
     <label class="field-label">Nombre</label>
     <input class="field-input mb-3" style="font-family:'Inter'" id="cr-nombre" required>
-    <div class="grid grid-cols-2 gap-3 mb-5">
+    <div class="grid grid-cols-2 gap-3 mb-3">
       <div>
         <label class="field-label">Teléfono</label>
         <input class="field-input" style="font-family:'Inter'" id="cr-telefono" inputmode="tel">
@@ -223,6 +223,21 @@ $puedeDescontar = $maxDescuentoPct > 0;
         <input class="field-input" style="font-family:'Inter'" id="cr-ruc">
       </div>
     </div>
+    <?php if (\App\Libraries\Auth::can('clientes.editar')): ?>
+    <!-- Crédito: solo quien puede editar clientes (el servidor ignora el límite de los demás) -->
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      <div>
+        <label class="field-label">Límite de crédito $</label>
+        <input class="field-input" style="font-family:'Inter'" id="cr-limite" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0 = sin crédito">
+      </div>
+      <div>
+        <label class="field-label">Días para pagar</label>
+        <input class="field-input" style="font-family:'Inter'" id="cr-dias" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej: 15">
+      </div>
+    </div>
+    <?php else: ?>
+    <p class="text-xs mb-5" style="color:var(--ink-soft)">El límite de crédito lo pone el encargado o el gerente.</p>
+    <?php endif; ?>
     <button type="submit" class="btn-primario">Guardar cliente</button>
   </form>
 </div>
@@ -996,9 +1011,12 @@ async function crearClienteRapido(ev) {
         nombre: nombre,
         telefono: document.getElementById('cr-telefono').value.trim(),
         ruc: document.getElementById('cr-ruc').value.trim(),
+        limite_credito: (document.getElementById('cr-limite') || {}).value || 0,
+        dias_credito: (document.getElementById('cr-dias') || {}).value || 0,
       },
     });
-    CLIENTES.push({ id: res.cliente_id, nombre: res.nombre, disponible: 0, credito: false });
+    const limite = parseFloat(res.limite_credito) || 0;
+    CLIENTES.push({ id: res.cliente_id, nombre: res.nombre, disponible: limite, credito: limite > 0 });
     const select = document.getElementById('carrito-cliente');
     select.add(new Option(res.nombre, res.cliente_id, true, true));
     cambiarCliente();

@@ -175,6 +175,8 @@ class VentaController extends BaseController
             'page_title'        => 'Punto de Venta',
             'page_subtitle'     => 'POS',
             'depositos'         => $this->depositosActivos(),
+            'deposito_pos'      => $this->depositoId(),
+            'deposito_pos_nombre' => (string) ($this->session->get('deposito_actual')['nombre'] ?? ''),
             'clientes'          => $this->clientesActivos(),
             'max_descuento_pct' => $maxDescuento,
             'rol_usuario'       => $rol,
@@ -541,15 +543,30 @@ class VentaController extends BaseController
         $s          = (int) $sucursalId; // precios de esta tienda
         $costo      = ver_costos() ? \App\Libraries\PrecioTienda::sqlCosto($s) . ' AS costo,' : '';
 
+        // Solo para MOSTRAR la cantidad: el POS pide el stock de su depósito activo (de donde descuenta la venta)
+        // sin esconder los productos que ese depósito aún no tiene registrados (se pueden vender sin stock).
+        $stockDep = (int) ($this->request->getGet('stock_deposito') ?? 0);
+        if ($stockDep > 0 && !\App\Libraries\SucursalService::puedeUsarDeposito($stockDep, (int) $sucursalId)) {
+            $stockDep = 0;
+        }
+        $depStock = $stockDep > 0 ? " AND i.deposito_id = {$stockDep}" : '';
+
+        // Ubicación (stand) del producto en los dos primeros depósitos de la tienda: columnas Lugar / Lugar(2) del POS
+        $deps = array_values(\App\Libraries\SucursalService::depositosDe((int) $sucursalId));
+        $dep1 = (int) ($deps[0]['deposito_id'] ?? 0);
+        $dep2 = (int) ($deps[1]['deposito_id'] ?? 0);
+
         $base = "SELECT p.producto_id, p.codigo, p.nombre, p.codigo_barras, p.supplier_part_no, p.itbms, p.unidad_medida, {$costo}
-                        p.maneja_lotes, p.imagen_principal, p.marca AS lugar2,
+                        p.maneja_lotes, (p.unidad_medida IS NOT NULL AND p.unidad_medida NOT IN ('', 'und')) AS permite_decimal, p.imagen_principal, p.marca AS lugar2,
+                        (SELECT i.ubicacion FROM inventario i WHERE i.producto_id = p.producto_id AND i.deposito_id = {$dep1} LIMIT 1) AS ubic1,
+                        (SELECT i.ubicacion FROM inventario i WHERE i.producto_id = p.producto_id AND i.deposito_id = {$dep2} LIMIT 1) AS ubic2,
                         (SELECT d.nombre FROM inventario i
                            JOIN depositos d ON i.deposito_id = d.deposito_id
                           WHERE i.producto_id = p.producto_id AND d.sucursal_id = ? AND i.existencia > 0
                           ORDER BY d.es_principal DESC LIMIT 1) AS lugar,
                         COALESCE((SELECT SUM(i.existencia) FROM inventario i
                                     JOIN depositos d ON i.deposito_id = d.deposito_id
-                                   WHERE i.producto_id = p.producto_id AND d.sucursal_id = ?), 0) AS stock,
+                                   WHERE i.producto_id = p.producto_id AND d.sucursal_id = ?{$depStock}), 0) AS stock,
                         COALESCE(pp_a.precio, 0) AS precio_a,
                         COALESCE(pp_b.precio, 0) AS precio_b,
                         COALESCE(pp_c.precio, 0) AS precio_c
@@ -652,7 +669,7 @@ class VentaController extends BaseController
                 'email'          => trim((string) ($data['email'] ?? '')),
                 // El límite de crédito solo lo fija quien puede editar clientes (un cajero no se da crédito a sí mismo)
                 'limite_credito' => Auth::can('clientes.editar') && is_numeric($data['limite_credito'] ?? null) ? max(0, round((float) $data['limite_credito'], 2)) : 0,
-                'dias_credito'   => is_numeric($data['dias_credito'] ?? null) ? $data['dias_credito'] : 0,
+                'dias_credito'   => Auth::can('clientes.editar') && is_numeric($data['dias_credito'] ?? null) ? max(0, (int) $data['dias_credito']) : 0,
                 'itbms'          => (($data['itbms'] ?? 'SI') === 'NO') ? 0.00 : 7.00,
                 'estado'         => ($data['estado'] ?? 'activo') === 'inactivo' ? 'inactivo' : 'activo',
                 'saldo'          => 0,
@@ -664,8 +681,8 @@ class VentaController extends BaseController
             return $this->json(['error' => 'Error al crear el cliente'], 500);
         }
 
-        AuditService::log('clientes.crear', "Cliente creado: {$nombre}", $clienteId, 'cliente', [], $this->empresaId());
         $limite = (float) Db::value("SELECT limite_credito FROM clientes WHERE cliente_id = ?", [$clienteId]);
+        AuditService::log('clientes.crear', "Cliente creado: {$nombre}" . ($limite > 0 ? ' (límite de crédito $' . number_format($limite, 2) . ')' : ''), $clienteId, 'cliente', [], $this->empresaId());
         return $this->json(['success' => true, 'cliente_id' => $clienteId, 'nombre' => $nombre, 'codigo' => $codigo, 'limite_credito' => $limite]);
     }
 

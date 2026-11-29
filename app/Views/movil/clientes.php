@@ -112,9 +112,24 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
       </div>
     </div>
     <label class="field-label">Email (opcional)</label>
-    <input class="field-input mb-5" style="font-family:'Inter'" type="email" id="nc-email">
+    <input class="field-input mb-3" style="font-family:'Inter'" type="email" id="nc-email">
+    <?php if (\App\Libraries\Auth::can('clientes.editar')): ?>
+    <!-- Crédito: solo quien puede editar clientes (el servidor ignora el límite de los demás) -->
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      <div>
+        <label class="field-label">Límite de crédito $</label>
+        <input class="field-input" style="font-family:'Inter'" id="nc-limite" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0 = sin crédito">
+      </div>
+      <div>
+        <label class="field-label">Días para pagar</label>
+        <input class="field-input" style="font-family:'Inter'" id="nc-dias" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej: 15">
+      </div>
+    </div>
     <button type="submit" id="nc-guardar" class="btn-primario">Guardar cliente</button>
-    <p class="text-xs text-center mt-3" style="color:var(--ink-soft)">El límite de crédito se configura en la versión web.</p>
+    <?php else: ?>
+    <button type="submit" id="nc-guardar" class="btn-primario mt-2">Guardar cliente</button>
+    <p class="text-xs text-center mt-3" style="color:var(--ink-soft)">El límite de crédito lo pone el encargado o el gerente.</p>
+    <?php endif; ?>
   </form>
 </div>
 <?php endif; ?>
@@ -228,6 +243,8 @@ async function crearCliente(ev) {
         telefono: document.getElementById('nc-telefono').value.trim(),
         ruc: document.getElementById('nc-ruc').value.trim(),
         email: document.getElementById('nc-email').value.trim(),
+        limite_credito: (document.getElementById('nc-limite') || {}).value || 0,
+        dias_credito: (document.getElementById('nc-dias') || {}).value || 0,
       },
     });
     window.location.reload();
