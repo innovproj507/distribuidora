@@ -34,137 +34,128 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
 ?>
 <?php $this->section('content'); ?>
 
-<div class="max-w-5xl mx-auto">
+<style>
+    .pd { font-family:"Ubuntu","Inter",sans-serif; }
+    .pd-fila { display:grid; grid-template-columns:42% 1fr; gap:1rem; padding:.55rem .75rem; font-size:.9rem; }
+    .pd-fila:nth-child(odd) { background:#f5f5f5; }
+    .pd-fila dt { text-align:right; color:#555; }
+    .pd-fila dd { font-weight:700; color:#222; margin:0; word-break:break-word; }
+    .pd-tabla { width:100%; border-collapse:collapse; font-size:.9rem; }
+    .pd-tabla th { background:#14532d; color:#fff; text-align:center; padding:.55rem .75rem; border:1px solid #14532d; font-weight:700; }
+    .pd-tabla td { border:1px solid #ddd; padding:.5rem .75rem; }
+    .pd-tabla tr:nth-child(even) td { background:#fafafa; }
+    .pd-h3 { font-weight:700; color:#333; margin:1.5rem 0 .5rem; font-size:1rem; }
+</style>
 
-<!-- Encabezado de página -->
-<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-    <div class="flex items-center gap-2 text-sm text-gray-400">
-        <a href="/inventario" class="hover:text-gray-600 transition-colors">Productos</a>
-        <i class="fas fa-chevron-right text-xs"></i>
-        <span class="text-gray-700 font-medium"><?= esc($producto->nombre) ?></span>
-    </div>
-    <div class="flex gap-2">
-        <a href="/inventario" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-200 text-gray-600 rounded-lg text-sm font-medium hover:bg-gray-50">Lista de productos</a>
-        <a href="/m/etiquetas?p=<?= (int) $id ?>:1" target="_blank" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50" title="Etiqueta con código de barras y precio (58 mm)"><i class="fas fa-tag"></i> Etiqueta</a>
-        <a href="/inventario/<?= $id ?>/editar" class="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-500 text-white rounded-lg text-sm font-semibold hover:bg-sky-600 shadow-sm"><i class="fas fa-pen-to-square"></i> Editar</a>
-    </div>
-</div>
+<div class="w-full pd">
+<div class="bg-white border border-gray-200 rounded-md overflow-hidden mb-4">
+    <?= view('inventario/_tabs_producto', ['productoId' => $id, 'activa' => 'detalle']) ?>
 
-<div class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4">
     <!-- Título -->
-    <div class="border-b border-gray-100 px-4 sm:px-6 py-4 flex items-start justify-between gap-3">
-        <div class="min-w-0">
-            <h1 class="text-base font-semibold text-gray-900"><?= esc($producto->nombre) ?> <span class="text-gray-400 font-mono">(<?= esc($producto->codigo) ?>)</span></h1>
-            <p class="mt-1 text-sm text-gray-400">Revisa los detalles del producto</p>
+    <div class="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-gray-200" style="background:#f9f9f9">
+        <h1 class="flex items-center gap-2 font-bold text-lg min-w-0" style="color:#14532d"><i class="far fa-file-lines"></i><span class="truncate"><?= esc($producto->nombre) ?></span>
+            <?php if ($producto->estado !== 'activo'): ?><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-200 text-gray-600">Inactivo</span><?php endif; ?></h1>
+        <div class="flex items-center gap-1 shrink-0 print:hidden">
+            <a href="/inventario" title="Lista de productos" class="w-8 h-8 rounded flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-list"></i></a>
+            <a href="/inventario/kardex?producto_id=<?= $id ?>" title="Kardex: entradas, salidas y traslados" class="w-8 h-8 rounded flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-clock-rotate-left"></i></a>
+            <a href="/m/etiquetas?p=<?= (int) $id ?>:1" target="_blank" title="Etiqueta con código de barras y precio (58 mm)" class="w-8 h-8 rounded flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-tag"></i></a>
+            <?php if (\App\Libraries\Auth::can('productos.editar')): ?>
+            <a href="/inventario/<?= $id ?>/precios" title="Precio" class="w-8 h-8 rounded flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-dollar-sign"></i></a>
+            <?php endif; ?>
+            <button type="button" onclick="window.print()" title="Imprimir" class="w-8 h-8 rounded flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-print"></i></button>
+            <a href="/inventario/<?= $id ?>/editar" title="Editar producto" class="ml-1 inline-flex items-center gap-1.5 px-3 h-8 rounded text-sm font-semibold text-white" style="background:#14532d"><i class="fas fa-pen-to-square"></i> Editar</a>
         </div>
-        <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-bold <?= $producto->estado === 'activo' ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-500' ?>"><?= ucfirst($producto->estado) ?></span>
     </div>
+    <div class="px-4 py-2.5 border-b border-gray-200 text-sm text-gray-700" style="background:#f5f5f5">Detalles de Producto</div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-6 gap-y-6 p-4 sm:p-6">
-        <!-- Código de barras y QR -->
-        <div class="col-span-full flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-            <svg id="codigo-barras" data-valor="<?= esc($codigoBarra, 'attr') ?>" class="max-w-full h-24"></svg>
-            <div id="codigo-qr" data-valor="<?= esc((string) $producto->codigo, 'attr') ?>" class="w-24 h-24"></div>
-        </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-2 p-4">
 
-        <!-- Foto e indicadores -->
-        <div class="sm:col-span-5">
+        <!-- Izquierda: foto y cantidades por almacén -->
+        <div>
             <?php if (!empty($producto->imagen_principal)): ?>
-                <button type="button" onclick="document.getElementById('visor-foto').classList.replace('hidden', 'flex')" class="block w-full cursor-zoom-in" title="Ver en grande">
-                    <img src="/assets/uploads/<?= esc($producto->imagen_principal, 'attr') ?>" alt="" class="aspect-square w-full rounded-xl bg-gray-100 object-cover">
-                </button>
-                <div id="visor-foto" class="fixed inset-0 z-[100] hidden items-center justify-center p-6 bg-black/85 cursor-zoom-out" onclick="this.classList.replace('flex', 'hidden')">
-                    <img src="/assets/uploads/<?= esc($producto->imagen_principal, 'attr') ?>" alt="" class="max-w-full max-h-full rounded-xl object-contain shadow-2xl">
-                    <button type="button" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 text-white text-xl hover:bg-white/30" aria-label="Cerrar"><i class="fas fa-times"></i></button>
-                </div>
-                <script>document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.getElementById('visor-foto').classList.replace('flex', 'hidden'); });</script>
+            <button type="button" data-ampliar data-src="/assets/uploads/<?= esc($producto->imagen_principal, 'attr') ?>" data-titulo="<?= esc($producto->nombre, 'attr') ?>" data-codigo="<?= esc($producto->codigo, 'attr') ?>"
+                    class="inline-block border border-gray-200 p-1 rounded cursor-zoom-in bg-white" title="Ver en grande">
+                <img src="/assets/uploads/<?= esc($producto->imagen_principal, 'attr') ?>" alt="<?= esc($producto->nombre, 'attr') ?>" class="max-w-[230px] max-h-[230px] object-contain">
+            </button>
             <?php else: ?>
-                <div class="aspect-square w-full rounded-xl bg-gray-50 border border-dashed border-gray-200 flex flex-col items-center justify-center text-gray-300">
-                    <i class="fas fa-camera text-3xl mb-1"></i><span class="text-xs">Sin foto</span>
-                </div>
+            <div class="inline-flex flex-col items-center justify-center w-40 h-32 border border-dashed border-gray-300 rounded text-gray-300"><i class="fas fa-camera text-3xl mb-1"></i><span class="text-xs">Sin foto</span></div>
             <?php endif; ?>
-            <dl class="divide-y divide-gray-100 mt-4 text-sm">
-                <div class="px-2 py-2 flex items-center justify-between"><dt class="text-gray-500">Activo (se vende)</dt><dd><?= $si($producto->estado === 'activo') ?></dd></div>
-                <div class="px-2 py-2 flex items-center justify-between"><dt class="text-gray-500">Tiene precio</dt><dd><?= $si($precio > 0) ?></dd></div>
-                <div class="px-2 py-2 flex items-center justify-between"><dt class="text-gray-500">Maneja lotes / vencimiento</dt><dd><?= $si((bool) $producto->maneja_lotes) ?></dd></div>
-                <div class="px-2 py-2 flex items-center justify-between"><dt class="text-gray-500">Tiene presentaciones</dt><dd><?= $si(!empty($unidades)) ?></dd></div>
-            </dl>
+
+            <h3 class="pd-h3">Cantidades en Almacén</h3>
+            <table class="pd-tabla">
+                <thead><tr>
+                    <th>Nombre de Almacén</th>
+                    <th>Cantidad (Estantes)</th>
+                    <?php if (ver_costos()): ?><th>Costo promedio</th><?php endif; ?>
+                </tr></thead>
+                <tbody>
+                <?php foreach (($inventarios ?? []) as $inv): $esAqui = $aqui && (int) $inv['deposito_id'] === (int) $aqui['deposito_id']; ?>
+                    <tr>
+                        <td><?= esc($inv['deposito_nombre'] ?? 'N/A') ?><?= $esAqui ? ' <span class="text-[10px] font-bold uppercase" style="color:#14532d">aquí</span>' : '' ?>
+                            <?php if ($vInv = \App\Libraries\InventarioService::estadoVencimiento($inv['fecha_vencimiento'] ?? null)): ?>
+                            <div class="text-[11px] <?= $vInv['nivel'] === 'vencido' ? 'text-red-600' : ($vInv['nivel'] === 'pronto' ? 'text-orange-600' : 'text-gray-400') ?>"><i class="fas fa-hourglass-half mr-1"></i><?= esc($vInv['texto']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><b class="<?= (float) $inv['existencia'] <= 0 ? 'text-red-600' : '' ?>"><?= $num($inv['existencia']) ?></b>
+                            <span class="text-gray-500 text-xs"><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></span>
+                            <?= !empty($inv['ubicacion']) ? ' (' . esc($inv['ubicacion']) . ')' : '' ?>
+                            <?php if ($dInv = \App\Libraries\ProductoService::desglose((float) $inv['existencia'], $unidades ?? [], $producto->unidad_medida ?? 'und')): ?><div class="text-xs font-medium" style="color:#14532d"><?= esc($dInv) ?></div><?php endif; ?>
+                        </td>
+                        <?php if (ver_costos()): ?><td><?= number_format((float) ($inv['costo_promedio'] ?? 0), 4) ?></td><?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if (empty($inventarios)): ?>
+                    <tr><td colspan="<?= ver_costos() ? 3 : 2 ?>" class="text-center text-gray-400">Sin inventario registrado</td></tr>
+                <?php else: ?>
+                    <tr><td class="text-right font-bold">Total</td><td colspan="<?= ver_costos() ? 2 : 1 ?>"><b><?= $num($stockTot) ?></b></td></tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
+
+            <?php if (!empty($unidades)): ?>
+            <h3 class="pd-h3">Presentaciones</h3>
+            <table class="pd-tabla">
+                <thead><tr><th>Presentación</th><th>Equivale a</th><th>Precio</th></tr></thead>
+                <tbody>
+                <?php foreach ($unidades as $u): $pu = (float) $u['precio_a'] > 0 ? (float) $u['precio_a'] : $precio * (float) $u['factor_conversion']; ?>
+                    <tr><td><?= esc($u['nombre']) ?></td><td><?= $num($u['factor_conversion']) ?> <?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></td><td><b><?= $dinero($pu) ?></b></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php endif; ?>
         </div>
 
-        <!-- Datos -->
-        <div class="sm:col-span-7 -mt-2.5">
-            <dl class="divide-y divide-gray-100">
-                <?= $fila('Nombre', esc($producto->nombre)) ?>
-                <?= $fila('Código', '<span class="font-mono">' . esc($producto->codigo) . '</span>') ?>
-                <?= $fila('Código de barras', !empty($producto->codigo_barras) ? '<span class="font-mono">' . esc($producto->codigo_barras) . '</span>' : '') ?>
-                <?= $fila('Marca', esc((string) ($producto->marca ?? ''))) ?>
-                <?= $fila('Categoría', esc((string) ($categoria->nombre ?? ''))) ?>
+        <!-- Derecha: código de barras, QR y datos -->
+        <div>
+            <div class="flex flex-wrap items-center justify-end gap-x-6 gap-y-2 px-3 py-3">
+                <span class="text-sm text-gray-700">Código de barras &amp; QR-Code</span>
+                <svg id="codigo-barras" data-valor="<?= esc($codigoBarra, 'attr') ?>" class="max-w-full h-20"></svg>
+                <div id="codigo-qr" data-valor="<?= esc((string) $producto->codigo, 'attr') ?>" class="w-20 h-20"></div>
+            </div>
+            <dl>
+                <div class="pd-fila"><dt>Tipo</dt><dd>Estándar</dd></div>
+                <div class="pd-fila"><dt>Nombre</dt><dd><?= esc($producto->nombre) ?></dd></div>
+                <div class="pd-fila"><dt>Código</dt><dd><?= esc($producto->codigo) ?></dd></div>
+                <?php if (!empty($producto->codigo_barras)): ?><div class="pd-fila"><dt>Código de barras</dt><dd class="font-mono"><?= esc($producto->codigo_barras) ?></dd></div><?php endif; ?>
+                <div class="pd-fila"><dt>Marca</dt><dd><?= esc((string) ($producto->marca ?? '')) ?></dd></div>
+                <div class="pd-fila"><dt>Categoría</dt><dd><?= esc((string) ($categoria->nombre ?? '')) ?></dd></div>
+                <div class="pd-fila"><dt>Unidad</dt><dd><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></dd></div>
                 <?php if (ver_costos()): ?>
-                <?= $fila('Costo', $costo > 0 ? $dinero($costo) : '<span class="text-amber-600">Falta</span>') ?>
+                <div class="pd-fila"><dt>Costo</dt><dd><?= $costo > 0 ? $dinero($costo) : '<span class="text-amber-600">Falta</span>' ?></dd></div>
                 <?php endif; ?>
-                <?= $fila('Precio', $precio > 0 ? '<b class="text-sky-700">' . $dinero($precio) . '</b>' : '<span class="text-amber-600">Sin precio</span>') ?>
-                <?php if (ver_costos()): ?>
-                <?= $fila('Margen', $precio > 0 && $costo > 0
-                    ? '<span class="' . ($precio < $costo ? 'text-red-600' : 'text-emerald-600') . '">' . $dinero($precio - $costo) . ' (' . number_format(($precio - $costo) * 100 / $precio, 1) . '%)</span>' : '') ?>
+                <div class="pd-fila"><dt>Precio</dt><dd><?= $precio > 0 ? $dinero($precio) : '<span class="text-amber-600">Sin precio</span>' ?></dd></div>
+                <?php if (ver_costos() && $precio > 0 && $costo > 0): ?>
+                <div class="pd-fila"><dt>Margen</dt><dd class="<?= $precio < $costo ? 'text-red-600' : 'text-emerald-600' ?>"><?= $dinero($precio - $costo) ?> (<?= number_format(($precio - $costo) * 100 / $precio, 1) ?>%)</dd></div>
                 <?php endif; ?>
-                <?= $fila('Stock mínimo', $aqui ? $num($aqui['minimo'] ?? 0) . ' <span class="text-xs text-gray-400">en ' . esc($aqui['deposito_nombre'] ?? '') . '</span>' : '') ?>
-                <?= $fila('Ubicación', !empty($aqui['ubicacion']) ? '📍 ' . esc($aqui['ubicacion']) : '') ?>
+                <?php if ($aqui): ?>
+                <div class="pd-fila"><dt>Stock mínimo</dt><dd><?= $num($aqui['minimo'] ?? 0) ?> <span class="font-normal text-xs text-gray-500">en <?= esc($aqui['deposito_nombre'] ?? '') ?></span></dd></div>
+                <?php endif; ?>
                 <?php $vAqui = \App\Libraries\InventarioService::estadoVencimiento($aqui['fecha_vencimiento'] ?? null); ?>
-                <?= $fila('Vence', $vAqui ? '<span class="' . ($vAqui['nivel'] === 'vencido' ? 'text-red-600 font-semibold' : ($vAqui['nivel'] === 'pronto' ? 'text-orange-600 font-semibold' : '')) . '">' . esc($vAqui['texto']) . '</span>' : '') ?>
+                <?php if ($vAqui): ?><div class="pd-fila"><dt>Vence</dt><dd class="<?= $vAqui['nivel'] === 'vencido' ? 'text-red-600' : ($vAqui['nivel'] === 'pronto' ? 'text-orange-600' : '') ?>"><?= esc($vAqui['texto']) ?></dd></div><?php endif; ?>
+                <div class="pd-fila"><dt>Proveedor</dt><dd><?= esc((string) ($proveedor->nombre ?? '')) ?><?= !empty($producto->supplier_part_no) ? ' <span class="font-normal text-gray-500">(ref. ' . esc($producto->supplier_part_no) . ')</span>' : '' ?></dd></div>
+                <?php if (!empty($producto->descripcion)): ?><div class="pd-fila"><dt>Descripción</dt><dd class="font-normal"><?= esc($producto->descripcion) ?></dd></div><?php endif; ?>
+                <div class="pd-fila"><dt>Maneja lotes / vencimiento</dt><dd><?= !empty($producto->maneja_lotes) || !empty($producto->controla_vencimiento) ? 'Sí' : 'No' ?></dd></div>
             </dl>
-        </div>
-
-        <!-- Cantidad por depósito -->
-        <div class="col-span-full bg-gray-50 rounded-xl divide-y divide-gray-200/70">
-            <div class="px-4 py-2.5 text-center font-extrabold text-gray-800 sm:px-6">Cantidad</div>
-            <?php foreach (($inventarios ?? []) as $inv): $esAqui = $aqui && (int) $inv['deposito_id'] === (int) $aqui['deposito_id']; ?>
-            <div class="px-4 py-2.5 flex items-start justify-between gap-4 sm:px-6 <?= $esAqui ? 'bg-sky-50/70' : '' ?>">
-                <div class="text-sm font-medium text-gray-700"><?= esc($inv['deposito_nombre'] ?? 'N/A') ?><?= $esAqui ? ' <span class="text-[10px] font-bold text-sky-600 uppercase">aquí</span>' : '' ?>
-                    <?php if ($vInv = \App\Libraries\InventarioService::estadoVencimiento($inv['fecha_vencimiento'] ?? null)): ?>
-                    <div class="text-[11px] <?= $vInv['nivel'] === 'vencido' ? 'text-red-600' : ($vInv['nivel'] === 'pronto' ? 'text-orange-600' : 'text-gray-400') ?>"><i class="fas fa-hourglass-half mr-1"></i><?= esc($vInv['texto']) ?></div>
-                    <?php endif; ?>
-                </div>
-                <div class="text-sm font-semibold text-right <?= (float) $inv['existencia'] <= 0 ? 'text-red-600' : 'text-gray-900' ?>"><?= $num($inv['existencia']) ?> <span class="text-xs font-normal text-gray-400"><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></span>
-                    <?php if ($dInv = \App\Libraries\ProductoService::desglose((float) $inv['existencia'], $unidades ?? [], $producto->unidad_medida ?? 'und')): ?><div class="text-xs font-medium text-sky-700"><?= esc($dInv) ?></div><?php endif; ?>
-                </div>
-            </div>
-            <?php endforeach; ?>
-            <?php if (empty($inventarios)): ?>
-            <div class="px-4 py-3 text-center text-sm text-gray-400">Sin inventario registrado</div>
-            <?php endif; ?>
-            <div class="px-4 py-2.5 flex items-start justify-between gap-4 sm:px-6">
-                <div class="text-sm font-bold text-gray-800">Total</div>
-                <div class="text-sm font-bold text-gray-900"><?= $num($stockTot) ?></div>
-            </div>
-        </div>
-
-        <?php if (!empty($unidades)): ?>
-        <!-- Presentaciones -->
-        <div class="col-span-full bg-gray-50 rounded-xl divide-y divide-gray-200/70">
-            <div class="px-4 py-2.5 text-center font-extrabold text-gray-800 sm:px-6">Presentaciones</div>
-            <?php foreach ($unidades as $u): $pu = (float) $u['precio_a'] > 0 ? (float) $u['precio_a'] : $precio * (float) $u['factor_conversion']; ?>
-            <div class="px-4 py-2.5 flex justify-between gap-4 sm:px-6 text-sm">
-                <span class="font-medium text-gray-700"><?= esc($u['nombre']) ?> <span class="text-xs text-gray-400">(<?= $num($u['factor_conversion']) ?> <?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?>)</span></span>
-                <span class="font-semibold"><?= $dinero($pu) ?></span>
-            </div>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-
-        <!-- Proveedor y descripción -->
-        <div class="col-span-full flex flex-col divide-y divide-gray-100 text-sm">
-            <div class="pb-2.5 flex flex-wrap items-center gap-2">
-                <span class="text-gray-400">Proveedor:</span> <?= esc((string) ($proveedor->nombre ?? '—')) ?>
-                <?php if (!empty($producto->supplier_part_no)): ?><span class="text-gray-500">(ref. <?= esc($producto->supplier_part_no) ?>)</span><?php endif; ?>
-            </div>
-            <div class="py-2.5"><span class="text-gray-400">Descripción:</span> <?= !empty($producto->descripcion) ? esc($producto->descripcion) : '<span class="text-gray-300">—</span>' ?></div>
-        </div>
-
-        <!-- Accesos -->
-        <div class="col-span-full flex flex-wrap gap-2">
-            <a href="/inventario/kardex?producto_id=<?= $id ?>" class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"><i class="fas fa-clock-rotate-left"></i> Historial de movimientos</a>
-            <a href="/inventario/<?= $id ?>/precios" class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"><i class="fas fa-tag"></i> Precio</a>
-            <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"><i class="fas fa-print"></i> Imprimir</button>
         </div>
     </div>
 </div>

@@ -25,6 +25,12 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     $routes->post('inventario/nuevo', 'ProductoController::guardar', ['filter' => 'permiso:productos.crear']);
     $routes->get('inventario/kardex', 'ProductoController::kardex', ['filter' => 'permiso:inventario.ver,productos.ver']);
     $routes->get('inventario/(:num)', 'ProductoController::detalle/$1', ['filter' => 'permiso:productos.ver']);
+    $routes->get('inventario/(:num)/ventas', 'ProductoController::historialVentas/$1', ['filter' => 'permiso:ventas.ver,productos.ver']);
+    $routes->get('inventario/(:num)/compras', 'ProductoController::historialCompras/$1', ['filter' => 'permiso:compras.ver']);
+    $routes->get('inventario/(:num)/cotizaciones', 'ProductoController::historialCotizaciones/$1', ['filter' => 'permiso:cotizaciones.ver']);
+    $routes->get('inventario/(:num)/traslados', 'ProductoController::historialTraslados/$1', ['filter' => 'permiso:traslados.ver']);
+    $routes->get('inventario/(:num)/ajustes', 'ProductoController::historialAjustes/$1', ['filter' => 'permiso:inventario.ver,productos.ver']);
+    $routes->get('inventario/(:num)/grafica', 'ProductoController::grafica/$1', ['filter' => 'permiso:productos.ver']);
     $routes->get('inventario/(:num)/editar', 'ProductoController::editar/$1', ['filter' => 'permiso:productos.editar']);
     $routes->post('inventario/(:num)/editar', 'ProductoController::actualizar/$1', ['filter' => 'permiso:productos.editar']);
     $routes->post('inventario/(:num)/eliminar', 'ProductoController::eliminar/$1', ['filter' => 'permiso:productos.eliminar']);
@@ -115,6 +121,7 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     // Traslados
     $routes->get('inventario/traslados', 'TrasladoController::index', ['filter' => 'permiso:traslados.ver']);
     $routes->get('inventario/traslados/nuevo', 'TrasladoController::crear', ['filter' => 'permiso:traslados.crear']);
+    $routes->get('inventario/traslados/(:num)/modal', 'TrasladoController::modal/$1', ['filter' => 'permiso:traslados.ver']);
     $routes->post('inventario/traslados/guardar', 'TrasladoController::guardar', ['filter' => 'permiso:traslados.crear']);
     $routes->post('inventario/traslados/(:num)/recibir', 'TrasladoController::recibir/$1', ['filter' => 'permiso:traslados.crear,traslados.aprobar']);
 });

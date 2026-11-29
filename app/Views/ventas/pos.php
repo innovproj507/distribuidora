@@ -108,6 +108,11 @@
         .toast.error   { background: #fee2e2; color: #7f1d1d; border-left: 6px solid #dc2626; }
         .toast.info    { background: #dbeafe; color: #1e3a8a; border-left: 6px solid #2563eb; }
         @keyframes toastIn { from { opacity:0; transform:translateX(2rem); } to { opacity:1; transform:translateX(0); } }
+        /* Filas alternas blanco / celeste en el carrito y la búsqueda, como en el resto del sistema.
+           :where() no suma especificidad: las filas rosadas (sin stock) o amarillas conservan su color. */
+        :where(#posTable, #cuerpo-busqueda) > tr:where(:nth-child(even)) { background-color:#e6f3fb; }
+        :where(#posTable, #cuerpo-busqueda) > tr:where(:nth-child(odd))  { background-color:#ffffff; }
+        #posTable > tr, #cuerpo-busqueda > tr { border-top:1px solid #a9d3ee !important; }
     </style>
 </head>
 
@@ -115,7 +120,7 @@
     <div id="toast-container"></div>
     <!-- Header fijo premium -->
     <header class="bg-white shadow-md border-b border-gray-200 sticky top-0 z-50">
-        <div class="px-4 py-2">
+        <div class="px-4 py-1">
             <div class="flex justify-between items-center">
                 <!-- Logo y Empresa -->
                 <div class="flex items-center space-x-4">
@@ -140,7 +145,7 @@
                         <!-- Panel de cotizaciones activas -->
                         <div class="relative">
                             <button id="btn-cotizaciones"
-                                class="flex items-center px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all group">
+                                class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all group">
                                 <i class="fas fa-file-invoice-dollar mr-2 text-slate-400 group-hover:text-amber-500"></i>
                                 Cotizaciones
                                 <span id="badge-cotizaciones"
@@ -183,25 +188,27 @@
                             </div>
                         </div>
 
-                        <a href="/configuracion" class="flex items-center px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all group" title="Configurar descuentos POS">
+                        <?php if (\App\Libraries\Auth::can('usuarios.gestionar')): ?>
+                        <a href="/configuracion" class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all group" title="Configurar descuentos POS">
                             <i class="fas fa-cog mr-2 text-slate-400 group-hover:text-amber-500"></i>Configuración
                         </a>
+                        <?php endif; ?>
                     </nav>
                 </div>
 
                 <!-- Usuario y Salida -->
-                <div class="flex items-center space-x-4">
+                <div class="flex items-center space-x-3">
                     <?php if (isset($exigir_caja)): ?>
-                    <a href="/caja" class="flex items-center px-3 py-2 text-xs font-bold rounded-lg border transition-all <?= !empty($caja_actual) ? 'text-emerald-700 bg-emerald-50 border-emerald-100 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 border-amber-100 hover:bg-amber-100' ?>"
+                    <a <?= \App\Libraries\Auth::can('caja.mi_caja') ? 'href="/caja"' : '' ?> class="flex items-center px-2.5 py-1 text-xs font-bold rounded-lg border transition-all <?= !empty($caja_actual) ? 'text-emerald-700 bg-emerald-50 border-emerald-100 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 border-amber-100 hover:bg-amber-100' ?>"
                        title="<?= !empty($caja_actual) ? 'Ver caja, entradas/salidas y cierre' : 'Abrir caja' ?>">
                         <i class="fas fa-cash-register mr-2"></i><?= !empty($caja_actual) ? 'Caja #' . (int) $caja_actual['caja_id'] . ' abierta' : 'Caja cerrada' ?>
                     </a>
                     <?php endif; ?>
-                    <a href="/dashboard" onclick="return salirDelPos();" class="flex items-center px-3 py-2 text-xs font-bold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-all border border-slate-100" title="Salir del POS y volver al panel">
+                    <a href="/dashboard" onclick="return salirDelPos();" class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-all border border-slate-100" title="Salir del POS y volver al panel">
                         <i class="fas fa-sign-out-alt mr-2"></i>Salir del POS
                     </a>
-                    <div class="flex items-center bg-slate-50 border border-slate-100 p-1 rounded-full pr-4 group hover:bg-white hover:shadow-sm transition-all cursor-pointer">
-                        <div class="w-8 h-8 rounded-full bg-pos flex items-center justify-center text-white font-black text-xs shadow-md shadow-pos/20 ring-2 ring-white">
+                    <div class="flex items-center bg-slate-50 border border-slate-100 p-0.5 rounded-full pr-3 group hover:bg-white hover:shadow-sm transition-all cursor-pointer">
+                        <div class="w-7 h-7 rounded-full bg-pos flex items-center justify-center text-white font-black text-xs shadow-md shadow-pos/20 ring-2 ring-white">
                             <?= strtoupper(substr($auth['name'] ?? 'U', 0, 1)) ?>
                         </div>
                         <div class="ml-2">
@@ -212,7 +219,7 @@
                     
                     <form method="POST" action="/logout" class="inline">
                         <?= csrf_field() ?>
-                        <button type="submit" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all border border-transparent hover:border-red-100" title="Cerrar Sesión">
+                        <button type="submit" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all border border-transparent hover:border-red-100" title="Cerrar Sesión">
                             <i class="fas fa-power-off"></i>
                         </button>
                     </form>
@@ -222,9 +229,11 @@
     </header>
 
     <!-- Contenido principal - Ocupa todo el espacio disponible -->
-    <div class="flex-1 flex flex-col overflow-hidden">
+    <div class="flex-1 flex overflow-hidden">
+        <!-- Columna izquierda: Código/Cliente arriba y el carrito debajo -->
+        <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
         <!-- Barra de búsqueda y controles -->
-        <div class="bg-white border-b border-gray-200 p-4">
+        <div class="bg-white border-b border-gray-200 px-4 py-2">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
                 <!-- Campo Código/Nombre -->
                 <div class="md:col-span-5">
@@ -251,7 +260,8 @@
                                 class="px-4 py-2 text-sm rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pos focus:border-transparent">
                                 <option value="">Consumidor Final</option>
                                 <?php foreach (($clientes ?? []) as $cliente): ?>
-                                <option value="<?= $cliente['cliente_id'] ?>"><?= esc(mb_substr($cliente['nombre'], 0, 40)) ?></option>
+                                <?php $doc = trim((string) ($cliente['ruc'] ?? '')); ?>
+                                <option value="<?= $cliente['cliente_id'] ?>" data-doc="<?= esc(mb_strtolower($doc . ' ' . ($cliente['codigo'] ?? '') . ' ' . ($cliente['telefono'] ?? '') . ' ' . ($cliente['celular'] ?? ''))) ?>"><?= esc(mb_substr($cliente['nombre'], 0, 40)) ?><?= $doc !== '' ? ' · ' . esc($doc) : '' ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -269,9 +279,7 @@
             </div>
         </div>
 
-        <!-- Área de contenido dividida -->
-        <div class="flex-1 flex overflow-hidden">
-            <!-- Lista de productos en carrito (2/3 del ancho) -->
+        <!-- Área del carrito -->
             <div class="flex-1 overflow-auto p-4 scroll-custom">
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200 h-full">
                     <div class="border-b border-gray-200 p-4 flex justify-between">
@@ -285,50 +293,18 @@
                         </div>
                     </div>
                     <div class="overflow-auto h-[calc(100%-60px)]">
-                        <div id="contenedor-carrito">
-                            <table class="min-w-full divide-y divide-gray-200" id="tabla-carrito">
-                                <thead class="bg-gray-50">
-                                    <tr>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">N°
-                                        </th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            Código</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                            Descripción</th>
-                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                                            Cantidad</th>
-                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                                            Precio</th>
-                                        <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                                            Desc %</th>
-                                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                                            Subtotal</th>
-                                        <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                                            Acción</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="posTable" class="bg-white divide-y divide-gray-200 receipt-font">
-                                    <tr id="sin-productos">
-                                        <td colspan="6" class="px-4 py-8 text-center text-sm text-gray-500">
-                                            <i class="fas fa-shopping-cart text-3xl text-gray-300 mb-2"></i>
-                                            <p>No hay productos en el carrito</p>
-                                            <p class="text-xs mt-2">Busque productos usando el campo de búsqueda
-                                                superior</p>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div id="contenedor-busqueda" class="hidden">
+                        <div id="contenedor-busqueda" class="hidden border-b-4 border-gray-200">
+                            <div class="px-3 py-1 text-xs font-semibold text-gray-500 bg-gray-50 border-b border-gray-200" id="titulo-resultados">Resultados</div>
                             <table class="min-w-full divide-y divide-gray-200" id="tabla-busqueda">
-                                <thead class="bg-pos text-white">
+                                <thead class="text-white" style="background:#3e86c8">
                                     <tr>
-                                        <th class="px-3 py-3 text-left text-xs font-medium uppercase">N°</th>
-                                        <th class="px-3 py-3 text-left text-xs font-medium uppercase">Código</th>
-                                        <th class="px-3 py-3 text-left text-xs font-medium uppercase">Descripción</th>
-                                        <th class="px-3 py-3 text-center text-xs font-medium uppercase">Cantidad</th>
-                                        <th class="px-3 py-3 text-center text-xs font-medium uppercase">Precio</th>
-                                        <th class="px-3 py-3 text-center text-xs font-medium uppercase">Imagen</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Lugar</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Lugar(2)</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Código</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Descripción</th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white" title="Existencia en <?= esc($deposito_pos_nombre ?? 'el depósito de venta', 'attr') ?>">Cantidad<?php if (!empty($deposito_pos_nombre)): ?><span class="block text-[10px] font-normal text-white/80 leading-tight"><?= esc($deposito_pos_nombre) ?></span><?php endif; ?></th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white">Precio</th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white">Imagen</th>
                                     </tr>
                                 </thead>
                                 <tbody id="cuerpo-busqueda" class="bg-white divide-y divide-gray-200">
@@ -345,13 +321,44 @@
                             </div>
                         </div>
 
+                        <div id="contenedor-carrito">
+                            <table class="min-w-full divide-y divide-gray-200" id="tabla-carrito">
+                                <thead class="text-white" style="background:#3e86c8">
+                                    <tr>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">N°</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Lugar</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Lugar(2)</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Código</th>
+                                        <th class="px-3 py-3 text-left text-xs font-bold text-white">Descripción</th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white">Cantidad</th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white">Precio</th>
+                                        <th class="px-3 py-3 text-right text-xs font-bold text-white">Subtotal</th>
+                                        <th class="px-3 py-3 text-center text-xs font-bold text-white"><i class="fas fa-trash"></i></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="posTable" class="bg-white divide-y divide-gray-200 receipt-font">
+                                    <tr id="sin-productos">
+                                        <td colspan="9" class="px-4 py-8 text-center text-sm text-gray-500">
+                                            <i class="fas fa-shopping-cart text-3xl text-gray-300 mb-2"></i>
+                                            <p>No hay productos en el carrito</p>
+                                            <p class="text-xs mt-2">Busque productos usando el campo de búsqueda
+                                                superior</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Panel lateral derecho (1/3 del ancho) -->
-            <div class="w-96 border-l border-gray-200 flex flex-col">
-                <!-- Totales -->
+        </div><!-- /columna izquierda -->
+
+            <!-- Columna derecha: totales, pagos y botones, desde arriba -->
+            <div class="w-96 shrink-0 border-l border-gray-200 bg-white flex flex-col min-h-0">
+
+                <!-- Lo de en medio (totales, pagos, referencia) se desplaza si la pantalla es baja; los botones quedan fijos abajo -->
+                <div class="flex-1 min-h-0 overflow-y-auto">
                 <div class="p-4 border-b border-gray-200">
                     <h3 class="text-lg font-semibold text-gray-900 mb-3">
                         Totales
@@ -368,7 +375,7 @@
                         </div>
 
                         <div class="flex justify-between items-center"<?= tasa_itbms() > 0 ? "" : " style=\"display:none\"" ?>>
-                            <span class="text-sm text-gray-600">ITBMS (<?= rtrim(rtrim(number_format(tasa_itbms() * 100, 2), "0"), ".") ?>%)</span>
+                            <span id="itbms-etiqueta" data-base="ITBMS (<?= rtrim(rtrim(number_format(tasa_itbms() * 100, 2), "0"), ".") ?>%)" class="text-sm text-gray-600">ITBMS (<?= rtrim(rtrim(number_format(tasa_itbms() * 100, 2), "0"), ".") ?>%)</span>
                             <span id="itbms" class="text-sm font-bold text-green-600">$0.00</span>
                         </div>
 
@@ -411,15 +418,16 @@
                 </div>
 
                 <!-- Comentarios -->
-                <div class="p-4 border-b border-gray-200 flex-1">
+                <div class="p-4 border-b border-gray-200">
                     <label class="block text-sm font-medium text-gray-700 mb-2">Referencia FISCAL</label>
                     <textarea id="txreferencia"
                         class="w-full h-16 p-3 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pos focus:border-transparent"
                         placeholder="Notas o referencia para la factura..."></textarea>
                 </div>
+                </div>
 
                 <!-- Botones de acción -->
-                <div class="p-4">
+                <div class="p-4 shrink-0 border-t border-gray-200">
                     <div class="grid grid-cols-2 gap-3">
                         <button id="btncotizar"
                             class="btn-cotizar w-full text-white text-sm py-3 rounded-lg font-bold hover:opacity-90 action-btn">
@@ -439,8 +447,8 @@
                         </button>
                     </div>
                 </div>
+
             </div>
-        </div>
     </div>
 
     <!-- Modal: Nuevo Cliente -->
@@ -475,8 +483,8 @@
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-semibold text-gray-500 mb-1">RUC / Cédula</label>
-                            <input type="text" id="nc-ruc" placeholder="Ej: 8-000-000"
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">RUC / Cédula <span class="text-red-500">*</span></label>
+                            <input type="text" id="nc-ruc" required placeholder="Ej: 8-000-000"
                                 class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent">
                         </div>
                         <div>
@@ -546,6 +554,22 @@
     </div>
 
     <!-- Scripts -->
+    <!-- Foto del producto ampliada -->
+    <div id="modal-foto" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4" onclick="cerrarFoto()">
+        <div class="relative bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
+                <div class="min-w-0">
+                    <div id="foto-nombre" class="text-sm font-bold text-gray-900 truncate"></div>
+                    <div id="foto-codigo" class="text-xs font-mono text-gray-400"></div>
+                </div>
+                <button type="button" onclick="cerrarFoto()" class="w-9 h-9 shrink-0 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition" title="Cerrar (Esc)"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex-1 min-h-0 bg-gray-50 flex items-center justify-center p-4">
+                <img id="foto-img" src="" alt="" class="max-w-full max-h-[75vh] object-contain rounded-lg">
+            </div>
+        </div>
+    </div>
+
     <script src="/assets/js/lector-teclado.js?v=2"></script>
     <script>
         // Escapa texto para insertarlo en HTML (nombres de productos/clientes vienen de la BD)
@@ -569,6 +593,7 @@
         const METODOS_PAGO = ['EFECTIVO','TARJETA','YAPPY','CHEQUE','TRANSFERENCIA','CREDITO'];
 
         let carrito = [];
+        let cotizacionOrigenId = null; // cotización cargada al carrito: al cobrar se marca como convertida
         let filaEditando = null; // índice de la línea del carrito que se está reemplazando (doble clic), o null
         let resultadosBusqueda = [];
         let paginaActual = 1;
@@ -608,13 +633,13 @@
                 clearTimeout(window._posSearchTimer);
                 const q = this.value.trim();
                 document.getElementById('btn-limpiar-busqueda').classList.toggle('hidden', this.value.length === 0);
-                if (q.length >= 2) {
-                    window._posSearchTimer = setTimeout(() => buscarProductos(q), 400);
-                } else if (q.length === 0) {
+                // La búsqueda se hace solo al presionar Enter (no mientras se escribe)
+                if (q.length === 0) {
                     volverAlCarrito();
                 }
             });
             
+            // PAGAR: cobra e imprime la factura. NO IMPRIMIR: cobra y no imprime.
             document.getElementById('btnpagar').onclick = () => procesarDocumento('venta');
             document.getElementById('btncotizar').onclick = () => procesarDocumento('cotizacion');
             document.getElementById('btncancelar').onclick = limpiarCarrito;
@@ -628,8 +653,23 @@
 
             // Initialize Select2
             $(document).ready(function() {
+                // Busca por nombre (varias palabras, en cualquier orden), cédula/RUC/código o teléfono/celular (con o sin guiones o espacios)
+                const limpiar = t => (t || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+                const soloAlfanum = t => limpiar(t).replace(/[^a-z0-9]/g, '');
                 $('#txcliente').select2({
                     width: '100%',
+                    matcher: function(params, data) {
+                        const q = limpiar(params.term).trim();
+                        if (q === '') return data;
+                        if (!data.id) return null;
+                        const texto = limpiar(data.text);
+                        const doc = limpiar($(data.element).attr('data-doc'));
+                        const palabras = q.split(/\s+/);
+                        if (palabras.every(w => texto.indexOf(w) > -1 || doc.indexOf(w) > -1)) return data;
+                        const qa = soloAlfanum(q);
+                        if (qa.length >= 2 && soloAlfanum(doc).indexOf(qa) > -1) return data;
+                        return null;
+                    },
                     language: { noResults: function() { return "No se encontraron clientes"; } }
                 });
                 $('#txcliente').on('select2:select select2:unselect', function() {
@@ -677,13 +717,41 @@
                         ...item,
                         descuento_pct: item.descuento_pct ?? 0
                     }));
+                    // La cotización de origen se recuerda junto al carrito (solo si hay carrito)
+                    cotizacionOrigenId = carrito.length ? (parseInt(localStorage.getItem('pos_cot_origen'), 10) || null) : null;
                 }
-            } catch (e) { carrito = []; }
+            } catch (e) { carrito = []; cotizacionOrigenId = null; }
             // Siempre dibuja la tabla: así la fila de entrada de código existe aunque no haya carrito guardado
             actualizarTabla();
+            refrescarDecimalesCarrito();
+        }
+
+        // Un carrito guardado en el navegador puede venir de antes de que el producto se vendiera por decimales
+        // (o sin esa marca): se vuelve a preguntar al servidor, una vez por producto, y se actualiza la línea.
+        async function refrescarDecimalesCarrito() {
+            // También las líneas guardadas sin el stock (para marcar en rosado las que no tienen suficiente)
+            const pendientes = carrito.filter(it => typeof it.permite_decimal === 'undefined' || !it.permite_decimal || it.stock === undefined);
+            if (!pendientes.length) return;
+            let cambio = false;
+            for (const it of pendientes) {
+                try {
+                    const r = await fetch('/api/productos/buscar?q=' + encodeURIComponent(it.codigo) + PARAM_STOCK_DEPOSITO);
+                    const d = await r.json();
+                    const prod = (d.productos || []).find(x => String(x.codigo) === String(it.codigo)) || (d.productos || [])[0];
+                    if (!prod) continue;
+                    const dec = prod.permite_decimal == 1;
+                    if (dec !== !!it.permite_decimal) { it.permite_decimal = dec; cambio = true; }
+                    if (it.stock === undefined) { Object.assign(it, datosStock(prod, it.unidad_id)); cambio = true; }
+                } catch (e) { /* sin conexión: se queda como estaba */ }
+            }
+            if (cambio) actualizarTabla();
         }
         function guardarCarritoLocal() {
             localStorage.setItem('pos_cart', JSON.stringify(carrito));
+            // Sin carrito no hay cotización de origen
+            if (carrito.length === 0) cotizacionOrigenId = null;
+            if (cotizacionOrigenId) localStorage.setItem('pos_cot_origen', String(cotizacionOrigenId));
+            else localStorage.removeItem('pos_cot_origen');
         }
 
         /* ── Crédito cliente ── */
@@ -810,22 +878,27 @@
         /** Precio y presentación de un resultado: si se escaneó el código de una caja/paca, esa presentación. */
         function lineaEscaneada(p) {
             const u = p.unidad_escaneada ? (p.unidades || []).find(x => parseInt(x.unidad_id, 10) === parseInt(p.unidad_escaneada, 10)) : null;
-            if (u) return [parseFloat(u.precio_a) || 0, parseInt(u.unidad_id, 10), u.nombre];
-            return [parseFloat(p.precio_a) || 0, null, 'Unid.'];
+            if (u) return [parseFloat(u.precio_a) || 0, parseInt(u.unidad_id, 10), u.nombre, 'a'];
+            return [parseFloat(p.precio_a) || 0, null, 'Unid.', 'a'];
         }
 
         function buscarProductos(q) {
-            fetch(`/api/productos/buscar?q=${encodeURIComponent(q)}`)
+            fetch(`/api/productos/buscar?q=${encodeURIComponent(q)}${PARAM_STOCK_DEPOSITO}`)
                 .then(r => r.json())
                 .then(data => {
                     resultadosBusqueda = data.productos || [];
                     if (resultadosBusqueda.length === 1) {
                         const p = resultadosBusqueda[0];
-                        const [pr, uid, unom] = lineaEscaneada(p);
-                        agregarAlCarrito(p, 'a', pr, uid, unom);
+                        const [pr, uid, unom, tp] = lineaEscaneada(p);
+                        if (filaEditando !== null) {
+                            reemplazarEnCarrito(filaEditando, p, tp, pr, uid, unom);
+                        } else {
+                            agregarAlCarrito(p, tp, pr, uid, unom);
+                        }
                         volverAlCarrito();
                     } else if (resultadosBusqueda.length > 1) {
                         paginaActual = 1;
+                        resultadosConCarrito = false;
                         mostrarResultados();
                     } else {
                         toast('No se encontraron productos', 'info');
@@ -837,9 +910,15 @@
                 });
         }
 
+        // true = los resultados salen arriba y el carrito se queda abajo (lápiz); false = solo se ve lo buscado (Enter)
+        let resultadosConCarrito = false;
+        // Depósito activo de la sesión: la cantidad que se muestra es la de ESE depósito (de donde descuenta la venta)
+        const DEPOSITO_POS = <?= (int) ($deposito_pos ?? 0) ?>;
+        const PARAM_STOCK_DEPOSITO = DEPOSITO_POS > 0 ? '&stock_deposito=' + DEPOSITO_POS : '';
+
         function mostrarResultados() {
-            elementosDOM.tituloTabla.textContent = `Resultados: ${resultadosBusqueda.length} encontrados`;
-            elementosDOM.contenedorCarrito.classList.add('hidden');
+            document.getElementById('titulo-resultados').textContent = `Resultados: ${resultadosBusqueda.length} encontrados`;
+            elementosDOM.contenedorCarrito.classList.toggle('hidden', !resultadosConCarrito);
             elementosDOM.contenedorBusqueda.classList.remove('hidden');
             document.getElementById('btn-cerrar-busqueda').classList.remove('hidden');
 
@@ -851,7 +930,7 @@
             const pagina = resultadosBusqueda.slice(inicio, fin);
 
             if (pagina.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-gray-500">Sin resultados</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">Sin resultados</td></tr>`;
             } else {
                 const btnPrecio = (id, tipo, valor, color) =>
                     `<button onclick="seleccionarYAgregar(${id}, '${tipo}', ${valor}, null, 'Unid.')" class="block w-full h-12 ${color} text-white text-sm font-bold rounded transition-colors">$${valor.toFixed(2)}</button>`;
@@ -870,25 +949,27 @@
                         presentaciones = '<div class="flex flex-wrap gap-1 mt-1">';
                         unidades.forEach(u => {
                             const uPrecio = parseFloat(u.precio_a || 0) || prA * parseFloat(u.factor_conversion);
-                            presentaciones += `<button onclick="seleccionarYAgregar(${parseInt(p.producto_id, 10)}, 'a', ${Number(uPrecio)}, ${parseInt(u.unidad_id, 10)}, ${escAttrJs(u.nombre)})" class="px-2 py-0.5 bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-bold rounded transition-colors" title="Agregar por ${escHtml(u.nombre)}">${escHtml(u.nombre)} $${uPrecio.toFixed(2)}</button>`;
+                            const uTipo = 'a';
+                            presentaciones += `<button onclick="seleccionarYAgregar(${parseInt(p.producto_id, 10)}, '${uTipo}', ${Number(uPrecio)}, ${parseInt(u.unidad_id, 10)}, ${escAttrJs(u.nombre)})" class="px-2 py-0.5 bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-bold rounded transition-colors" title="Agregar por ${escHtml(u.nombre)}">${escHtml(u.nombre)} $${uPrecio.toFixed(2)}</button>`;
                         });
                         presentaciones += '</div>';
                     }
 
                     // Resalta stock bajo (1 unidad) en amarillo pastel y sin stock (0) en rojo pastel
-                    const filaColor = stock === 0 ? 'bg-red-50 hover:bg-red-100' : (stock === 1 ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-gray-50');
+                    const filaColor = stock === 0 ? 'bg-red-50 hover:bg-red-100' : (stock === 1 ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-sky-100');
                     const tr = document.createElement('tr');
                     tr.className = filaColor + " transition-colors";
                     tr.innerHTML = `
-                        <td class="px-3 py-0.5 text-sm text-gray-400">${inicio + idx + 1}</td>
-                        <td class="px-3 py-0.5 text-xs font-mono text-gray-500">${escHtml(p.codigo)}</td>
+                        <td class="px-3 py-0.5 text-sm font-normal text-gray-700 whitespace-nowrap">${escHtml(p.ubic1 || '')}</td>
+                        <td class="px-3 py-0.5 text-sm font-normal text-gray-700 whitespace-nowrap">${escHtml(p.ubic2 || '')}</td>
+                        <td class="px-3 py-0.5 text-base font-mono font-bold text-gray-900">${escHtml(p.codigo)}</td>
                         <td class="px-3 py-0.5">
-                            <div class="text-sm font-semibold text-gray-900">${escHtml(p.nombre)}</div>
+                            <div class="text-sm font-normal text-gray-900">${escHtml(p.nombre)}</div>
                             ${presentaciones}
                         </td>
                         <td class="px-3 py-0.5 text-center text-sm font-semibold ${stock > 0 ? 'text-gray-700' : 'text-red-500'}">${stockTxt}</td>
                         <td class="px-1 py-0.5 text-center">${btnPrecio(parseInt(p.producto_id, 10), 'a', prA, 'bg-blue-600 hover:bg-blue-700')}</td>
-                        <td class="px-3 py-0.5 text-center"><img src="${escHtml(imgUrl)}" onerror="this.onerror=null;this.src='/assets/img/no-image.svg'" class="w-12 h-12 object-cover rounded shadow-sm border border-gray-200 mx-auto"></td>
+                        <td class="px-3 py-0.5 text-center"><img src="${escHtml(imgUrl)}" data-nombre="${escHtml(p.nombre)}" data-codigo="${escHtml(p.codigo)}" onclick="abrirFoto(this)" title="Clic para ampliar la foto" onerror="this.onerror=null;this.src='/assets/img/no-image.svg'" class="object-cover rounded shadow-sm border border-gray-200 mx-auto cursor-zoom-in hover:ring-2 hover:ring-sky-400 transition" style="width:64px;min-width:64px;height:48px;box-sizing:border-box"></td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -909,23 +990,18 @@
         }
 
         function volverAlCarrito() {
-            elementosDOM.tituloTabla.textContent = 'Carrito de Venta';
-            elementosDOM.contenedorCarrito.classList.remove('hidden');
             elementosDOM.contenedorBusqueda.classList.add('hidden');
+            elementosDOM.contenedorCarrito.classList.remove('hidden');
+            resultadosConCarrito = false;
             elementosDOM.txcodigo.value = '';
             // La casilla del carrito también queda limpia y sin búsquedas en vivo pendientes
             cancelarBusquedaViva();
             filaEditando = null;
             marcarFilaEditando(-1);
-            const filaCodigo = document.getElementById('input-nueva-linea');
-            if (filaCodigo) { filaCodigo.value = ''; filaCodigo.placeholder = 'Código o descripción...'; }
+            elementosDOM.txcodigo.placeholder = 'Buscar producto por código o nombre...';
             document.getElementById('btn-cerrar-busqueda').classList.add('hidden');
             document.getElementById('btn-limpiar-busqueda').classList.add('hidden');
-            setTimeout(() => {
-                const inp = document.getElementById('input-nueva-linea');
-                if (inp) inp.focus();
-                else elementosDOM.txcodigo.focus();
-            }, 30);
+            setTimeout(() => elementosDOM.txcodigo.focus(), 30);
         }
 
         // Cancela la búsqueda actual: borra el texto, cierra resultados y deja el cursor listo para otro código
@@ -935,15 +1011,75 @@
             setTimeout(() => elementosDOM.txcodigo.focus(), 50);
         }
 
+        // Lápiz junto a la cantidad: muestra ese producto en la tabla de resultados (Lugar, Lugar(2), Código, Descripción,
+        // Cantidad en stock, Precio(A), Precio(B), Precio(C) e Imagen) para elegir otro precio. Esc cierra sin cambiar nada.
+        async function editarPrecioFila(i) {
+            const item = carrito[i];
+            if (!item) return;
+            try {
+                const r = await fetch('/api/productos/buscar?q=' + encodeURIComponent(item.codigo) + PARAM_STOCK_DEPOSITO);
+                const d = await r.json();
+                const lista = (d.productos || []).filter(x => String(x.producto_id) === String(item.id));
+                if (!lista.length) { toast('No se encontró el producto para mostrar sus precios', 'error'); return; }
+                resultadosBusqueda = lista;
+                paginaActual = 1;
+                filaEditando = i;          // al elegir un precio, se aplica a esta línea (conserva cantidad y descuento)
+                resultadosConCarrito = true;
+                mostrarResultados();
+                marcarFilaEditando(i);
+            } catch (e) { toast('No se pudieron cargar los precios', 'error'); }
+        }
+
+        // Foto del producto en grande (modal). Esc o clic fuera la cierra.
+        function abrirFoto(img) {
+            if (!img || /no-image\.svg/.test(img.getAttribute('src') || '')) return; // sin foto: nada que ampliar
+            document.getElementById('foto-img').src = img.src;
+            document.getElementById('foto-nombre').textContent = img.dataset.nombre || '';
+            document.getElementById('foto-codigo').textContent = img.dataset.codigo || '';
+            document.getElementById('modal-foto').classList.remove('hidden');
+        }
+        function cerrarFoto() {
+            document.getElementById('modal-foto').classList.add('hidden');
+            document.getElementById('foto-img').src = '';
+        }
+        document.addEventListener('keydown', function (e) {
+            const m = document.getElementById('modal-foto');
+            if (e.key === 'Escape' && m && !m.classList.contains('hidden')) { e.stopImmediatePropagation(); cerrarFoto(); }
+        }, true);
+
+        // Stock del depósito del POS (en la unidad base) y cuántas unidades base lleva cada presentación
+        function datosStock(p, unidadId) {
+            const u = unidadId ? (p.unidades || []).find(x => x.unidad_id == unidadId) : null;
+            return {
+                stock: (p.stock === undefined || p.stock === null) ? null : (parseFloat(p.stock) || 0),
+                factor: u ? (parseFloat(u.factor_conversion) || 1) : 1
+            };
+        }
+
+        // Rosado si no hay stock o si lo que se lleva (sumando todas sus líneas) es más que el stock
+        function sinStockSuficiente(item) {
+            if (item.stock === null || item.stock === undefined) return false;
+            if (item.stock <= 0) return true;
+            const pedido = carrito.filter(x => x.id == item.id).reduce((s, x) => s + (parseFloat(x.cantidad) || 0) * (x.factor || 1), 0);
+            return pedido > item.stock + 1e-9;
+        }
+
         function agregarAlCarrito(p, tipo, precio, unidadId = null, presentacion = 'Unid.') {
-            const index = carrito.findIndex(item => item.id == p.producto_id && item.tipo == tipo && item.unidad_id == unidadId);
+            // Si el producto ya está en el carrito (misma presentación), se suma la cantidad a esa línea, sea cual sea el precio elegido
+            const index = carrito.findIndex(item => item.id == p.producto_id && item.unidad_id == unidadId);
             if (index !== -1) {
-                carrito[index].cantidad++;
+                carrito[index].cantidad = Math.round((parseFloat(carrito[index].cantidad) + 1) * 100) / 100;
+                // El último producto que se toca va arriba: la línea sube al primer lugar de la lista
+                if (index > 0) carrito.unshift(carrito.splice(index, 1)[0]);
             } else {
-                carrito.push({
+                // El último producto que entra queda de primero en la lista
+                carrito.unshift({
                     id: p.producto_id,
                     codigo: p.codigo,
                     nombre: p.nombre,
+                    ubic1: p.ubic1 || '',
+                    ubic2: p.ubic2 || '',
+                    precios: { a: parseFloat(p.precio_a) || 0, b: parseFloat(p.precio_b) || 0, c: parseFloat(p.precio_c) || 0 },
                     precio: parseFloat(precio),
                     tipo: tipo,
                     cantidad: 1,
@@ -951,7 +1087,9 @@
                     unidad_id: unidadId,
                     presentacion: presentacion,
                     um: unidadId ? 'und' : (p.unidad_medida || 'und'),
-                    aplica_itbms: p.itbms == 1
+                    permite_decimal: p.permite_decimal == 1,
+                    aplica_itbms: p.itbms == 1,
+                    ...datosStock(p, unidadId)
                 });
             }
             actualizarTabla();
@@ -962,8 +1100,7 @@
         function editarProductoFila(i) {
             if (!carrito[i]) return;
             filaEditando = i;
-            const inp = document.getElementById('input-nueva-linea');
-            if (!inp) return;
+            const inp = elementosDOM.txcodigo;
             inp.value = '';
             inp.placeholder = 'Nuevo código para "' + carrito[i].nombre + '"...';
             inp.focus();
@@ -980,8 +1117,8 @@
             if (filaEditando === null) return;
             filaEditando = null;
             marcarFilaEditando(-1);
-            const inp = document.getElementById('input-nueva-linea');
-            if (inp) { inp.value = ''; inp.placeholder = 'Código o descripción...'; }
+            elementosDOM.txcodigo.value = '';
+            elementosDOM.txcodigo.placeholder = 'Buscar producto por código o nombre...';
         }
 
         // Reemplaza el producto de la línea "i" conservando cantidad y descuento
@@ -992,13 +1129,19 @@
                 id: p.producto_id,
                 codigo: p.codigo,
                 nombre: p.nombre,
+                ubic1: p.ubic1 || '',
+                ubic2: p.ubic2 || '',
+                precios: { a: parseFloat(p.precio_a) || 0, b: parseFloat(p.precio_b) || 0, c: parseFloat(p.precio_c) || 0 },
                 precio: parseFloat(precio),
                 tipo: tipo,
                 unidad_id: unidadId,
                 presentacion: presentacion,
                 um: unidadId ? 'und' : (p.unidad_medida || 'und'),
-                aplica_itbms: p.itbms == 1
+                permite_decimal: p.permite_decimal == 1,
+                aplica_itbms: p.itbms == 1,
+                ...datosStock(p, unidadId)
             };
+            if (!carrito[i].permite_decimal) carrito[i].cantidad = Math.max(1, Math.round(carrito[i].cantidad));
             filaEditando = null;
             actualizarTabla();
         }
@@ -1009,67 +1152,38 @@
 
             carrito.forEach((item, i) => {
                 const tr = document.createElement('tr');
-                tr.className = "bg-white hover:bg-sky-50/40 transition receipt-font";
+                const falta = sinStockSuficiente(item);
+                tr.className = (falta ? "bg-rose-100 hover:bg-rose-200/70" : "hover:bg-sky-100") + " transition receipt-font";
+                if (falta) tr.title = item.stock <= 0 ? 'Sin stock en este depósito' : 'Stock insuficiente: hay ' + fmtCant(item.stock);
                 tr.dataset.fila = i;
                 const descPct = item.descuento_pct || 0;
                 const descMonto = item.cantidad * item.precio * (descPct / 100);
                 const linea = (item.cantidad * item.precio) - descMonto;
                 tr.innerHTML = `
-                    <td class="px-4 py-3 text-sm text-gray-400">${i + 1}</td>
-                    <td class="px-4 py-3 text-sm font-mono text-gray-600 cursor-pointer" ondblclick="editarProductoFila(${i})" title="Doble clic para cambiar el producto">${escHtml(item.codigo)}</td>
-                    <td class="px-4 py-3 cursor-pointer" ondblclick="editarProductoFila(${i})" title="Doble clic para cambiar el producto">
-                        <div class="text-sm font-medium text-gray-900 line-clamp-1">${escHtml(item.nombre)}</div>
-                        <div class="text-xs text-gray-400 mt-0.5">${escHtml(item.presentacion && item.presentacion !== 'Unid.' ? item.presentacion : (item.um && item.um !== 'und' ? 'Por ' + item.um : 'Unid.'))}</div>
+                    <td class="px-3 py-0.5 text-xs text-gray-400">${i + 1}</td>
+                    <td class="px-3 py-0.5 text-sm font-normal text-gray-700 whitespace-nowrap">${escHtml(item.ubic1 || '')}</td>
+                    <td class="px-3 py-0.5 text-sm font-normal text-gray-700 whitespace-nowrap">${escHtml(item.ubic2 || '')}</td>
+                    <td class="px-3 py-0.5 text-base font-mono font-bold text-gray-900 cursor-pointer" ondblclick="editarProductoFila(${i})" title="Doble clic para cambiar el producto">${escHtml(item.codigo)}</td>
+                    <td class="px-3 py-0.5 cursor-pointer" ondblclick="editarProductoFila(${i})" title="Doble clic para cambiar el producto">
+                        <span class="text-sm font-normal text-gray-900 line-clamp-1">${escHtml(item.nombre)}${item.presentacion && item.presentacion !== 'Unid.' ? ' <span class="text-[11px] text-sky-600 font-semibold">(' + escHtml(item.presentacion) + ')</span>' : ''}</span>
                     </td>
-                    <td class="px-4 py-3 text-center">
-                        <input type="number" min="0.01" step="any" value="${item.cantidad}" class="w-16 text-center border border-gray-300 rounded text-sm py-1 focus:outline-none focus:border-pos" onchange="cambiarCantidad(${i}, this.value)" onkeyup="if(event.key==='Enter') this.blur();">
+                    <td class="px-3 py-0.5 text-center whitespace-nowrap">
+                        <button type="button" onclick="editarPrecioFila(${i})" class="w-6 h-6 mr-1 rounded text-sky-600 hover:text-white hover:bg-sky-500 transition-colors align-middle" title="Ver y elegir otro precio (A, B o C)"><i class="fas fa-pen-to-square text-xs"></i></button><input type="text" inputmode="${item.permite_decimal ? 'decimal' : 'numeric'}" autocomplete="off" value="${fmtCant(item.cantidad)}" class="w-16 h-6 text-center border border-gray-300 rounded text-xs py-0 focus:outline-none focus:border-pos" onfocus="this.select()" oninput="soloCantidad(this, ${item.permite_decimal ? 1 : 0})" onchange="cambiarCantidad(${i}, this.value)" onkeyup="if(event.key==='Enter') this.blur();">
                     </td>
-                    <td class="px-4 py-3 text-right text-sm">
-                        <input type="number" step="0.01" min="0" value="${item.precio.toFixed(2)}" class="w-20 text-right border border-gray-300 rounded text-sm py-1 focus:outline-none focus:border-pos bg-gray-50" onchange="cambiarPrecio(${i}, this.value)" onkeyup="if(event.key==='Enter') this.blur();">
+                    <td class="px-3 py-0.5 text-center">
+                        <input type="text" inputmode="decimal" autocomplete="off" value="${item.precio.toFixed(2)}" class="w-20 h-6 text-right border border-gray-300 rounded text-xs py-0 focus:outline-none focus:border-pos bg-gray-50" onfocus="this.select()" oninput="soloDecimal2(this)" onchange="cambiarPrecio(${i}, this.value)" onkeyup="if(event.key==='Enter') this.blur();">
                     </td>
-                    <td class="px-4 py-3 text-center">
-                        <div class="relative inline-flex items-center">
-                            <input type="number" step="1" min="0" max="${MAX_DESCUENTO_PCT}" value="${Math.round(descPct)}" title="Descuento en % — 10 = 10% de descuento" class="w-16 text-center border border-amber-200 rounded text-sm py-1 focus:outline-none focus:border-amber-400 bg-amber-50 text-amber-700 font-semibold pr-4" onchange="cambiarDescuento(${i}, this.value)" onkeyup="if(event.key==='Enter') this.blur();">
-                            <span class="absolute right-1.5 text-xs text-amber-500 pointer-events-none font-bold">%</span>
-                        </div>
-                    </td>
-                    <td class="px-4 py-3 text-right text-sm font-bold text-gray-800">$${linea.toFixed(2)}</td>
-                    <td class="px-4 py-3 text-center">
-                        <button onclick="eliminar(${i})" class="w-8 h-8 rounded text-gray-300 hover:text-red-500 transition-colors bg-white hover:bg-red-50"><i class="fas fa-trash"></i></button>
+                    <td class="px-3 py-0.5 text-right text-sm font-bold text-gray-800">$${linea.toFixed(2)}</td>
+                    <td class="px-3 py-0.5 text-center">
+                        <button onclick="eliminar(${i})" class="w-6 h-6 rounded text-gray-400 hover:text-red-500 transition-colors bg-white hover:bg-red-50" title="Eliminar"><i class="fas fa-trash text-xs"></i></button>
                     </td>
                 `;
                 tbody.appendChild(tr);
             });
 
-            // Fila de entrada de código — siempre visible al final
-            const trNueva = document.createElement('tr');
-            trNueva.id = 'fila-nueva-linea';
-            trNueva.className = 'bg-white';
-            trNueva.innerHTML = `
-                <td class="px-4 py-2 text-xs text-gray-300">${carrito.length + 1}</td>
-                <td colspan="2" class="px-4 py-2">
-                    <input type="text" id="input-nueva-linea"
-                        placeholder="Código o descripción..."
-                        autocomplete="off"
-                        class="w-full max-w-md border-b border-dashed border-gray-300 text-sm text-gray-700 focus:outline-none focus:border-pos py-1 bg-transparent placeholder-gray-300">
-                </td>
-                <td colspan="5" class="px-4 py-2 text-xs text-gray-300 italic">Escriba código o descripción: los resultados aparecen al escribir</td>
-            `;
-            tbody.appendChild(trNueva);
-
-            const inpLinea = document.getElementById('input-nueva-linea');
-            inpLinea.addEventListener('keydown', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    cancelarBusquedaViva();
-                    agregarPorCodigo(this.value);
-                }
-            });
-            inpLinea.addEventListener('input', function() { buscarEnVivo(this.value); });
-
-            // Si la tabla se redibuja mientras se edita una línea (doble clic), conserva el aviso
+            // Si se está cambiando el producto de una línea (doble clic), se conserva el aviso en el buscador de arriba
             if (filaEditando !== null && carrito[filaEditando]) {
-                inpLinea.placeholder = 'Nuevo código para "' + carrito[filaEditando].nombre + '"...';
+                elementosDOM.txcodigo.placeholder = 'Nuevo código para "' + carrito[filaEditando].nombre + '"...';
                 marcarFilaEditando(filaEditando);
             }
 
@@ -1089,37 +1203,10 @@
             busquedaVivaSeq++;
         }
 
-        function buscarEnVivo(valor) {
-            clearTimeout(busquedaVivaTimer);
-            const q = (valor || '').trim();
-            const seq = ++busquedaVivaSeq;
-            if (q.length < 2) return;
-            busquedaVivaTimer = setTimeout(function() {
-                fetch('/api/productos/buscar?q=' + encodeURIComponent(q))
-                    .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
-                    .then(function(data) {
-                        const inp = document.getElementById('input-nueva-linea');
-                        // Descarta respuestas viejas: el usuario siguió escribiendo o salió de la casilla
-                        if (seq !== busquedaVivaSeq || !inp || document.activeElement !== inp) return;
-                        const productos = data.productos || [];
-                        if (productos.length === 0) return;
-                        resultadosBusqueda = productos;
-                        paginaActual = 1;
-                        mostrarResultados();
-                        const top = elementosDOM.txcodigo;
-                        top.value = inp.value;
-                        document.getElementById('btn-limpiar-busqueda').classList.remove('hidden');
-                        top.focus();
-                        top.setSelectionRange(top.value.length, top.value.length);
-                    })
-                    .catch(function(e) { console.error('Búsqueda en vivo:', e); });
-            }, 300);
-        }
-
         function agregarPorCodigo(codigo) {
             const q = (codigo || '').trim();
             if (!q) return;
-            fetch(`/api/productos/buscar?q=${encodeURIComponent(q)}`)
+            fetch(`/api/productos/buscar?q=${encodeURIComponent(q)}${PARAM_STOCK_DEPOSITO}`)
                 .then(r => {
                     if (r.status === 401) throw new Error('Sesión expirada');
                     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1129,19 +1216,17 @@
                     const productos = data.productos || [];
                     if (productos.length === 1) {
                         const p = productos[0];
-                        const [pr, uid, unom] = lineaEscaneada(p);
+                        const [pr, uid, unom, tp] = lineaEscaneada(p);
                         if (filaEditando !== null) {
-                            reemplazarEnCarrito(filaEditando, p, 'a', pr, uid, unom);
+                            reemplazarEnCarrito(filaEditando, p, tp, pr, uid, unom);
                         } else {
-                            agregarAlCarrito(p, 'a', pr, uid, unom);
+                            agregarAlCarrito(p, tp, pr, uid, unom);
                         }
-                        setTimeout(() => {
-                            const inp = document.getElementById('input-nueva-linea');
-                            if (inp) { inp.value = ''; inp.focus(); }
-                        }, 30);
+                        setTimeout(() => { elementosDOM.txcodigo.value = ''; elementosDOM.txcodigo.focus(); }, 30);
                     } else if (productos.length > 1) {
                         resultadosBusqueda = productos;
                         paginaActual = 1;
+                        resultadosConCarrito = false;
                         mostrarResultados();
                         // Deja el término en el buscador superior para poder afinarlo o limpiarlo
                         elementosDOM.txcodigo.value = q;
@@ -1149,10 +1234,7 @@
                         elementosDOM.txcodigo.focus();
                     } else {
                         toast('Producto no encontrado: ' + q, 'info');
-                        setTimeout(() => {
-                            const inp = document.getElementById('input-nueva-linea');
-                            if (inp) inp.select();
-                        }, 30);
+                        setTimeout(() => elementosDOM.txcodigo.select(), 30);
                     }
                 })
                 .catch(e => {
@@ -1161,15 +1243,42 @@
                 });
         }
 
+        // Validación de las casillas (sin flechitas): Cantidad = número entero; Precio = hasta 2 decimales
+        function soloEntero(el) {
+            el.value = el.value.replace(/\D/g, '').slice(0, 6);
+        }
+        // Cantidad: número con hasta 2 decimales (se vende gas por libras: 3.5)
+        function soloCantidad(el, decimal) {
+            if (!decimal) { el.value = el.value.replace(/\D/g, '').slice(0, 6); return; }   // producto de unidades: solo enteros
+            let v = el.value.replace(',', '.').replace(/[^0-9.]/g, '');
+            const p = v.indexOf('.');
+            if (p !== -1) v = v.slice(0, p + 1) + v.slice(p + 1).replace(/\./g, '').slice(0, 2);
+            el.value = v.slice(0, 9);
+        }
+        // 3 -> "3", 3.5 -> "3.5", 3.25 -> "3.25"
+        function fmtCant(n) {
+            return String(Math.round((parseFloat(n) || 0) * 100) / 100);
+        }
+        function soloDecimal2(el) {
+            let v = el.value.replace(',', '.').replace(/[^0-9.]/g, '');
+            const p = v.indexOf('.');
+            if (p !== -1) v = v.slice(0, p + 1) + v.slice(p + 1).replace(/\./g, '').slice(0, 2);
+            el.value = v.slice(0, 10);
+        }
+
         function cambiarCantidad(i, v) {
-            carrito[i].cantidad = Math.round((parseFloat(v) || 0) * 100) / 100;
-            if (carrito[i].cantidad <= 0) eliminar(i);
-            else actualizarTabla();
+            let n = Math.round(parseFloat(String(v).replace(',', '.')) * 100) / 100;
+            if (carrito[i] && !carrito[i].permite_decimal) n = Math.round(n);   // solo los productos por libra admiten decimales
+            // Vacío o 0: se conserva la cantidad que tenía (para quitar la línea está el basurero)
+            if (!n || n < (carrito[i] && carrito[i].permite_decimal ? 0.01 : 1)) { actualizarTabla(); return; }
+            carrito[i].cantidad = n;
+            actualizarTabla();
         }
 
         function cambiarPrecio(i, v) {
-            carrito[i].precio = parseFloat(v) || 0;
-            if (carrito[i].precio < 0) carrito[i].precio = 0;
+            const n = parseFloat(String(v).replace(',', '.'));
+            if (isNaN(n) || n < 0) { actualizarTabla(); return; }   // inválido: se conserva el precio
+            carrito[i].precio = Math.round(n * 100) / 100;
             actualizarTabla();
         }
 
@@ -1259,6 +1368,8 @@
                 forma_pago: pagos[0].forma_pago,  // backward compat
                 notas: elementosDOM.txreferencia.value,
                 aplicar_itbms: true,
+                // Solo al cobrar: así la cotización queda convertida y no se puede cobrar dos veces
+                cotizacion_origen_id: tipoDoc === 'venta' ? cotizacionOrigenId : null,
                 items: carrito.map(i => ({
                     producto_id: i.id,
                     cantidad: i.cantidad,
@@ -1286,6 +1397,7 @@
                 carrito = [];
                 pagos = [{ forma_pago: 'EFECTIVO', monto: 0 }];
                 guardarCarritoLocal();
+                // COTIZAR solo guarda la cotización (no imprime)
                 // El botón IMPRIMIR saca el ticket de esta venta después de recargar
                 if (tipoDoc === 'venta' && res.venta_id) { try { localStorage.setItem('pos_ultima_venta', String(res.venta_id)); } catch (e) {} }
                 location.reload();
@@ -1299,6 +1411,7 @@
         async function guardarNuevoCliente() {
             const nombre = document.getElementById('nc-nombre').value.trim();
             if (!nombre) { document.getElementById('nc-nombre').focus(); return; }
+            if (!document.getElementById('nc-ruc').value.trim()) { toast('La cédula o RUC es obligatoria', 'error'); document.getElementById('nc-ruc').focus(); return; }
 
             const btn = document.getElementById('btn-guardar-cliente');
             btn.disabled = true;
@@ -1517,21 +1630,30 @@
                     toast('La cotización no tiene items', 'info');
                     return;
                 }
+                if (data.cotizacion && data.cotizacion.estado === 'convertida') {
+                    toast('La cotización ' + numero + ' ya fue facturada', 'error');
+                    return;
+                }
                 carrito = data.items.map(function(item) {
                     return {
                         id:           item.producto_id,
                         codigo:       item.codigo,
                         nombre:       item.nombre,
+                        ubic1:        item.ubic1 || '',
+                        ubic2:        item.ubic2 || '',
                         precio:       parseFloat(item.precio),
                         tipo:         'a',
                         cantidad:     parseFloat(item.cantidad),
                         descuento_pct: 0,
                         unidad_id:    null,
                         presentacion: 'Unid.',
+                        permite_decimal: item.permite_decimal == 1,
                         aplica_itbms: item.aplica_itbms == 1
                     };
                 });
+                cotizacionOrigenId = parseInt(id, 10) || null;
                 actualizarTabla();
+                guardarCarritoLocal();
                 cerrarPanelCotizaciones();
                 toast('Cotización ' + numero + ' cargada en el carrito', 'success');
             } catch(e) {

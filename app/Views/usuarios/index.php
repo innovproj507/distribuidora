@@ -1,8 +1,51 @@
 <?php use App\Libraries\Auth; $this->extend('layouts/app'); ?>
 <?php $this->section('content'); ?>
 
-<div class="space-y-6">
-    <div class="flex items-center justify-between">
+<?php
+$puedeGestionar = Auth::can('usuarios.gestionar');
+$rolColors = [
+    'superadmin' => 'bg-red-500 text-white',
+    'gerente'    => 'bg-blue-500 text-white',
+    'supervisor' => 'bg-emerald-500 text-white',
+    'auditor'    => 'bg-amber-500 text-white',
+    'cajero'     => 'bg-slate-500 text-white',
+    'vendedor'   => 'bg-teal-500 text-white',
+    'encargado'  => 'bg-violet-500 text-white',
+];
+// Colores suaves para el selector de rol (el color ya dice el rol de un vistazo)
+$rolSoft = [
+    'superadmin' => 'bg-red-50 text-red-700 border-red-200',
+    'gerente'    => 'bg-blue-50 text-blue-700 border-blue-200',
+    'supervisor' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'auditor'    => 'bg-amber-50 text-amber-700 border-amber-200',
+    'cajero'     => 'bg-slate-100 text-slate-700 border-slate-200',
+    'vendedor'   => 'bg-teal-50 text-teal-700 border-teal-200',
+    'encargado'  => 'bg-violet-50 text-violet-700 border-violet-200',
+];
+$rolLabels = [
+    'superadmin' => 'Super Admin',
+    'gerente'    => 'Gerente',
+    'supervisor' => 'Supervisor',
+    'auditor'    => 'Auditor',
+    'cajero'     => 'Cajero',
+    'vendedor'   => 'Vendedor',
+    'encargado'  => 'Encargado de tienda',
+];
+$total     = count($usuarios);
+$activos   = count(array_filter($usuarios, fn ($u) => !empty($u['is_active'])));
+$inactivos = $total - $activos;
+$btn = 'inline-flex w-8 h-8 items-center justify-center rounded-lg text-sm transition-colors';
+$filasFiltro = [];
+foreach ($usuarios as $u) {
+    $filasFiltro[] = [
+        'a' => !empty($u['is_active']) ? 1 : 0,
+        'b' => mb_strtolower($u['username'] . ' ' . trim($u['first_name'] . ' ' . $u['last_name']) . ' ' . ($u['email'] ?? '') . ' ' . ($rolLabels[$u['rol']] ?? ucfirst($u['rol']))),
+    ];
+}
+?>
+
+<div class="space-y-5">
+    <div class="flex items-center justify-between flex-wrap gap-3">
         <div>
             <h2 class="text-2xl font-bold text-slate-800">Usuarios</h2>
             <p class="text-slate-500 text-sm">Gestión de roles y accesos al sistema</p>

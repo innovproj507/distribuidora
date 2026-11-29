@@ -71,21 +71,41 @@ function haceTiempo(string $fecha): string {
 </div>
 
 <!-- Métricas -->
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-    <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Ventas hoy</p>
-                <h3 class="text-xl font-extrabold mt-1 truncate">$<?= number_format((float)($ventasHoy['total'] ?? 0), 2) ?></h3>
+<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-5">
+    <div class="relative">
+        <div role="button" tabindex="0" onclick="elegirPeriodo('dia')" onkeydown="if(event.key==='Enter')elegirPeriodo('dia')" title="Escoger un día"
+             id="k-dia" class="cursor-pointer h-full rounded-2xl p-5 shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white hover:shadow-lg hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p id="k-dia-t" class="text-xs font-semibold text-white/80">Ventas hoy</p>
+                    <h3 id="k-dia-v" class="text-xl font-extrabold mt-1 truncate">$<?= number_format((float)($ventasHoy['total'] ?? 0), 2) ?></h3>
+                    <p id="k-dia-d" class="text-[11px] text-white/80 mt-0.5"><?= (int)($ventasHoy['cantidad'] ?? 0) ?> ventas · <i class="fas fa-calendar-day"></i> ver otro día</p>
+                </div>
+                <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-calendar-day"></i></span>
             </div>
-            <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-shopping-cart"></i></span>
         </div>
+        <input id="res-fecha" type="date" tabindex="-1" aria-hidden="true" class="absolute left-4 bottom-2 w-1 h-1 opacity-0 pointer-events-none" onchange="cargarPeriodo('dia')">
+    </div>
+    <div class="relative">
+        <div role="button" tabindex="0" onclick="elegirPeriodo('mes')" onkeydown="if(event.key==='Enter')elegirPeriodo('mes')" title="Escoger un mes"
+             id="k-mes" class="cursor-pointer h-full rounded-2xl p-5 shadow-sm bg-gradient-to-br from-teal-500 to-cyan-600 text-white hover:shadow-lg hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p id="k-mes-t" class="text-xs font-semibold text-white/80">Ventas del mes</p>
+                    <h3 id="k-mes-v" class="text-xl font-extrabold mt-1 truncate">$<?= number_format((float)($ventasMes['total'] ?? 0), 2) ?></h3>
+                    <p id="k-mes-d" class="text-[11px] text-white/80 mt-0.5"><?= number_format((int)($ventasMes['cantidad'] ?? 0)) ?> ventas · <i class="fas fa-calendar"></i> ver otro mes</p>
+                </div>
+                <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-calendar-alt"></i></span>
+            </div>
+        </div>
+        <input id="res-mes" type="month" tabindex="-1" aria-hidden="true" class="absolute left-4 bottom-2 w-1 h-1 opacity-0 pointer-events-none" onchange="cargarPeriodo('mes')">
     </div>
     <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-orange-500 to-orange-600 text-white">
         <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Productos</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= number_format((int)($totalProductos ?? 0)) ?></h3>
+                <p id="k-prod-t" class="text-xs font-semibold text-white/80">Productos</p>
+                <h3 id="k-prod-v" class="text-xl font-extrabold mt-1"><?= number_format((int)($totalProductos ?? 0)) ?></h3>
+                <p id="k-prod-d" class="text-[11px] text-white/80 mt-0.5 hidden"></p>
             </div>
             <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-box"></i></span>
         </div>
@@ -93,8 +113,9 @@ function haceTiempo(string $fecha): string {
     <div class="rounded-2xl p-5 shadow-sm bg-gradient-to-br from-pink-500 to-pink-600 text-white">
         <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-                <p class="text-xs font-semibold text-white/80">Clientes</p>
-                <h3 class="text-xl font-extrabold mt-1"><?= number_format((int)($totalClientes ?? 0)) ?></h3>
+                <p id="k-cli-t" class="text-xs font-semibold text-white/80">Clientes</p>
+                <h3 id="k-cli-v" class="text-xl font-extrabold mt-1"><?= number_format((int)($totalClientes ?? 0)) ?></h3>
+                <p id="k-cli-d" class="text-[11px] text-white/80 mt-0.5 hidden"></p>
             </div>
             <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-users"></i></span>
         </div>
@@ -104,11 +125,32 @@ function haceTiempo(string $fecha): string {
             <div class="min-w-0">
                 <p class="text-xs font-semibold text-white/80">Alertas de stock</p>
                 <h3 class="text-xl font-extrabold mt-1"><?= (int)($stockBajo ?? 0) + (int)($agotados ?? 0) ?></h3>
+                <p class="text-[11px] text-white/80 mt-0.5">stock de hoy</p>
             </div>
             <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><i class="fas fa-triangle-exclamation"></i></span>
         </div>
     </div>
 </div>
+
+<!-- Datos del día o mes escogido (reemplaza la parte de abajo del dashboard) -->
+<div id="dash-periodo" class="hidden mb-5">
+    <div id="per-barra" class="rounded-2xl px-5 py-3 mb-4 text-white flex flex-wrap items-center gap-3 bg-gradient-to-r from-emerald-500 to-emerald-600">
+        <i id="per-icono" class="fas fa-calendar-day text-xl"></i>
+        <div class="min-w-0">
+            <h3 id="per-titulo" class="font-extrabold text-lg leading-tight">Ventas del día</h3>
+            <p id="per-subtitulo" class="text-xs text-white/85"></p>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="moverPeriodo(-1)" class="w-9 h-9 rounded-lg bg-white/20 hover:bg-white/30" title="Anterior"><i class="fas fa-chevron-left"></i></button>
+            <button type="button" onclick="elegirPeriodo(tipoPeriodo())" class="h-9 px-3 rounded-lg bg-white/20 hover:bg-white/30 text-sm font-semibold"><i class="fas fa-calendar mr-1"></i> Cambiar</button>
+            <button type="button" onclick="moverPeriodo(1)" class="w-9 h-9 rounded-lg bg-white/20 hover:bg-white/30" title="Siguiente"><i class="fas fa-chevron-right"></i></button>
+            <button type="button" onclick="volverDashboard()" class="h-9 px-3 rounded-lg bg-white text-gray-700 hover:bg-gray-100 text-sm font-bold"><i class="fas fa-house mr-1"></i> Volver al inicio</button>
+        </div>
+    </div>
+    <div id="per-cuerpo"></div>
+</div>
+
+<div id="dash-normal">
 
 <!-- AI Insights -->
 <?php if ($ai_enabled && !empty($insights)): ?>
@@ -287,6 +329,222 @@ function haceTiempo(string $fecha): string {
         </div>
     </div>
 </div>
+
+</div><!-- /dash-normal -->
+
+<script>
+(function () {
+    let tipoRes = null, graficoRes = null, pedido = 0;
+    const $ = id => document.getElementById(id);
+    const dinero = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const entero = n => Number(n || 0).toLocaleString('en-US');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const dosDig = n => String(n).padStart(2, '0');
+    const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + dosDig(d.getMonth() + 1) + '-' + dosDig(d.getDate()); };
+    const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+
+    // Valores originales de las tarjetas, para restaurarlas al volver
+    const ids = ['k-dia-t','k-dia-v','k-dia-d','k-mes-t','k-mes-v','k-mes-d','k-prod-t','k-prod-v','k-prod-d','k-cli-t','k-cli-v','k-cli-d'];
+    const original = {};
+    ids.forEach(i => { original[i] = $(i).innerHTML; });
+    const restaurarTarjetas = () => {
+        ids.forEach(i => { $(i).innerHTML = original[i]; });
+        $('k-prod-d').classList.add('hidden'); $('k-cli-d').classList.add('hidden');
+        $('k-dia').classList.remove('ring-4', 'ring-emerald-200'); $('k-mes').classList.remove('ring-4', 'ring-teal-200');
+    };
+
+    window.tipoPeriodo = () => tipoRes || 'dia';
+
+    // Clic en la tarjeta: abre el calendario y muestra los datos de una vez
+    window.elegirPeriodo = function (tipo) {
+        const input = tipo === 'mes' ? $('res-mes') : $('res-fecha');
+        if (!$('res-fecha').value) $('res-fecha').value = hoyISO();
+        if (!$('res-mes').value) $('res-mes').value = hoyISO().slice(0, 7);
+        if (tipoRes !== tipo) cargarPeriodo(tipo);
+        try { if (input.showPicker) { input.showPicker(); } else { input.focus(); } } catch (e) { input.focus(); }
+    };
+
+    window.moverPeriodo = function (paso) {
+        if (tipoRes === 'mes') {
+            const [a, m] = $('res-mes').value.split('-').map(Number);
+            const d = new Date(a, m - 1 + paso, 1);
+            $('res-mes').value = d.getFullYear() + '-' + dosDig(d.getMonth() + 1);
+        } else {
+            const [a, m, dd] = $('res-fecha').value.split('-').map(Number);
+            const d = new Date(a, m - 1, dd + paso);
+            $('res-fecha').value = d.getFullYear() + '-' + dosDig(d.getMonth() + 1) + '-' + dosDig(d.getDate());
+        }
+        cargarPeriodo(tipoRes);
+    };
+
+    window.volverDashboard = function () {
+        tipoRes = null; pedido++;
+        if (graficoRes) { graficoRes.destroy(); graficoRes = null; }
+        $('dash-periodo').classList.add('hidden');
+        $('dash-normal').classList.remove('hidden');
+        restaurarTarjetas();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.cargarPeriodo = async function (tipo) {
+        tipoRes = tipo;
+        const esMes = tipo === 'mes';
+        const valor = esMes ? $('res-mes').value : $('res-fecha').value;
+        if (!valor) return;
+        let etiqueta;
+        if (esMes) {
+            const [a, m] = valor.split('-').map(Number);
+            etiqueta = meses[m - 1] + ' ' + a;
+            $('per-titulo').textContent = 'Ventas del mes';
+        } else {
+            const [a, m, d] = valor.split('-').map(Number);
+            const f = new Date(a, m - 1, d);
+            etiqueta = dias[f.getDay()] + ' ' + d + ' de ' + meses[m - 1] + ', ' + a;
+            $('per-titulo').textContent = valor === hoyISO() ? 'Ventas de hoy' : 'Ventas del día';
+        }
+        $('per-subtitulo').textContent = etiqueta;
+        $('per-barra').className = 'rounded-2xl px-5 py-3 mb-4 text-white flex flex-wrap items-center gap-3 bg-gradient-to-r ' + (esMes ? 'from-teal-500 to-cyan-600' : 'from-emerald-500 to-emerald-600');
+        $('per-icono').className = 'fas ' + (esMes ? 'fa-calendar-alt' : 'fa-calendar-day') + ' text-xl';
+        $('dash-normal').classList.add('hidden');
+        $('dash-periodo').classList.remove('hidden');
+        $('per-cuerpo').innerHTML = '<div class="py-20 text-center text-gray-400"><i class="fas fa-spinner fa-spin text-2xl"></i><p class="text-sm mt-2">Cargando…</p></div>';
+
+        const mio = ++pedido;
+        try {
+            const url = '/dashboard/resumen?tipo=' + tipo + (esMes ? '&mes=' : '&fecha=') + encodeURIComponent(valor);
+            const r = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const data = await r.json();
+            if (mio !== pedido) return;
+            pintarTarjetas(data, esMes, valor, etiqueta);
+            pintarResumen(data);
+        } catch (e) {
+            if (mio !== pedido) return;
+            $('per-cuerpo').innerHTML = '<div class="py-20 text-center text-red-500 text-sm"><i class="fas fa-triangle-exclamation text-2xl mb-2"></i><p>No se pudieron cargar los datos. Intente de nuevo.</p></div>';
+        }
+    };
+
+    function pintarTarjetas(d, esMes, valor, etiqueta) {
+        const t = d.totales || {};
+        restaurarTarjetas();
+        const k = esMes ? 'k-mes' : 'k-dia';
+        let corto;
+        if (esMes) { corto = etiqueta; }
+        else { const [a, m, dd] = valor.split('-').map(Number); corto = valor === hoyISO() ? 'hoy' : 'del ' + dd + ' ' + meses[m - 1].slice(0, 3) + ' ' + a; }
+        $(k + '-t').textContent = 'Ventas ' + (esMes ? 'de ' + corto : corto);
+        $(k + '-v').textContent = dinero(t.total);
+        $(k + '-d').innerHTML = entero(t.cantidad) + ' ventas · <i class="fas fa-calendar"></i> cambiar';
+        $(k).classList.add('ring-4', esMes ? 'ring-teal-200' : 'ring-emerald-200');
+        $('k-prod-t').textContent = 'Productos vendidos';
+        $('k-prod-v').textContent = entero(t.productos);
+        $('k-prod-d').textContent = 'distintos · ' + (esMes ? 'en el mes' : 'en el día');
+        $('k-prod-d').classList.remove('hidden');
+        $('k-cli-t').textContent = 'Clientes atendidos';
+        $('k-cli-v').textContent = entero(t.clientes);
+        $('k-cli-d').textContent = esMes ? 'en el mes' : 'en el día';
+        $('k-cli-d').classList.remove('hidden');
+    }
+
+    function tarjeta(titulo, valor, detalle, color) {
+        return `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+            <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">${titulo}</p>
+            <p class="text-xl font-extrabold ${color || 'text-gray-900'} mt-0.5">${valor}</p>
+            ${detalle ? `<p class="text-[11px] text-gray-400 mt-0.5">${detalle}</p>` : ''}
+        </div>`;
+    }
+
+    function tabla(titulo, icono, cabeceras, filas, vacio, extra) {
+        const th = cabeceras.map((h, i) => `<th class="px-3 py-2 ${i ? 'text-right' : 'text-left'} font-semibold">${h}</th>`).join('');
+        const cuerpo = filas.length ? filas.map(f => '<tr class="border-t border-gray-100">' + f.map((c, i) => `<td class="px-3 py-1.5 ${i ? 'text-right whitespace-nowrap' : ''}">${c}</td>`).join('') + '</tr>').join('')
+            : `<tr><td colspan="${cabeceras.length}" class="px-3 py-6 text-center text-gray-400">${vacio || 'Sin datos'}</td></tr>`;
+        return `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden ${extra || ''}">
+            <h4 class="px-4 py-3 text-sm font-bold text-gray-700 border-b border-gray-100"><i class="${icono} text-gray-400 mr-1.5"></i>${titulo}</h4>
+            <div class="overflow-x-auto max-h-96 overflow-y-auto"><table class="w-full text-xs text-gray-700"><thead class="bg-gray-50 text-gray-500 sticky top-0"><tr>${th}</tr></thead><tbody>${cuerpo}</tbody></table></div>
+        </div>`;
+    }
+
+    function pintarResumen(d) {
+        const t = d.totales || {};
+        const esMes = d.tipo === 'mes';
+        const verGanancia = t.ganancia !== null && t.ganancia !== undefined;
+        const abonos = (d.cobros || []).reduce((s, c) => s + Number(c.monto || 0), 0);
+        const nAbonos = (d.cobros || []).reduce((s, c) => s + Number(c.cantidad || 0), 0);
+
+        let h = '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">';
+        h += tarjeta('Venta promedio', dinero(t.promedio), entero(t.clientes) + ' clientes · ' + entero(t.productos) + ' productos');
+        h += tarjeta('ITBMS', dinero(t.itbms), 'Subtotal ' + dinero(t.subtotal) + (Number(t.descuento) > 0 ? ' · Desc. ' + dinero(t.descuento) : ''));
+        if (verGanancia) h += tarjeta('Ganancia estimada', dinero(t.ganancia), 'Margen ' + (t.margen ?? 0) + '% · Costo ' + dinero(t.costo), 'text-sky-600');
+        h += tarjeta('Compras', dinero(d.compras?.monto), entero(d.compras?.cantidad) + ' compras registradas');
+        h += tarjeta('A crédito sin cobrar', dinero(t.monto_pendiente), entero(t.pendientes) + ' ventas pendientes', Number(t.pendientes) ? 'text-amber-600' : '');
+        h += tarjeta('Abonos recibidos', dinero(abonos), entero(nAbonos) + ' cobros de crédito', abonos ? 'text-emerald-600' : '');
+        h += tarjeta('Notas de crédito', dinero(d.notas?.monto), entero(d.notas?.cantidad) + ' devoluciones', Number(d.notas?.cantidad) ? 'text-rose-600' : '');
+        h += tarjeta('Anuladas', dinero(t.monto_anulado), entero(t.anuladas) + ' ventas anuladas', Number(t.anuladas) ? 'text-red-600' : '');
+        h += '</div>';
+
+        h += '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5 items-start">';
+        h += `<div class="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <h4 class="text-sm font-bold text-gray-700">${esMes ? 'Ventas por día' : 'Ventas por hora'}</h4>
+            <p class="text-2xl font-extrabold text-gray-900">${dinero(t.total)}</p>
+            <p class="text-xs text-gray-400 mb-3">${entero(t.cantidad)} ventas</p>
+            <div class="h-56"><canvas id="res-grafico"></canvas></div></div>`;
+        h += tabla('Formas de pago', 'fas fa-money-bill-wave', ['Forma', 'Ventas', 'Monto'],
+            (d.formas || []).map(f => [esc(f.forma || 'Sin dato'), entero(f.ventas), '<b>' + dinero(f.monto) + '</b>']), 'Sin ventas');
+        h += '</div>';
+
+        h += '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5 items-start">';
+        h += tabla('Productos más vendidos', 'fas fa-box', ['Producto', 'Unidades', 'Monto'],
+            (d.productos || []).map(p => [`<span class="font-bold text-gray-900">${esc(p.codigo)}</span> ${esc(p.nombre)}`, entero(Math.round(p.unidades * 100) / 100), '<b>' + dinero(p.monto) + '</b>']), 'Sin productos vendidos');
+        h += tabla('Mejores clientes', 'fas fa-users', ['Cliente', 'Ventas', 'Monto'],
+            (d.clientes || []).map(c => [esc(c.nombre), entero(c.ventas), '<b>' + dinero(c.monto) + '</b>']), 'Sin ventas');
+        let vend = tabla('Vendedores', 'fas fa-user-tie', ['Usuario', 'Ventas', 'Monto'],
+            (d.vendedores || []).map(v => [esc(v.nombre), entero(v.ventas), '<b>' + dinero(v.monto) + '</b>']), 'Sin ventas');
+        if ((d.cobros || []).length) {
+            vend = '<div class="space-y-5">' + vend + tabla('Abonos por forma de pago', 'fas fa-hand-holding-usd', ['Forma', 'Cobros', 'Monto'],
+                d.cobros.map(c => [esc(c.forma), entero(c.cantidad), '<b>' + dinero(c.monto) + '</b>'])) + '</div>';
+        }
+        h += vend + '</div>';
+
+        if (!esMes) {
+            const colores = { pagada: 'bg-emerald-100 text-emerald-700', pendiente: 'bg-amber-100 text-amber-700', anulada: 'bg-red-100 text-red-600' };
+            h += tabla('Ventas del día (' + entero((d.ventas || []).length) + ')', 'fas fa-receipt', ['Factura / Cliente', 'Hora', 'Vendedor', 'Estado', 'Total'],
+                (d.ventas || []).map(v => [
+                    `<a href="/ventas/venta/${Number(v.venta_id)}" class="text-sky-600 font-semibold hover:underline">${esc(v.numero_factura)}</a> <span class="text-gray-500">${esc(v.cliente)}</span>`,
+                    esc(String(v.fecha).slice(11, 16)),
+                    esc(v.vendedor || ''),
+                    `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${colores[v.estado] || 'bg-gray-100 text-gray-600'}">${esc(v.estado)}</span>`,
+                    `<b class="${v.estado === 'anulada' ? 'line-through text-gray-400' : ''}">${dinero(v.total)}</b>`,
+                ]), 'No hubo ventas este día');
+        }
+
+        $('per-cuerpo').innerHTML = h;
+
+        if (graficoRes) { graficoRes.destroy(); graficoRes = null; }
+        const cv = $('res-grafico');
+        if (cv && window.Chart) {
+            graficoRes = new Chart(cv.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: (d.grafico || []).map(g => g.label),
+                    datasets: [{ data: (d.grafico || []).map(g => g.total), backgroundColor: esMes ? '#14B8A6' : '#10B981', borderRadius: 4 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => dinero(c.parsed.y) } } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#94A3B8' } },
+                        y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 10 }, color: '#94A3B8', callback: v => '$' + Number(v).toLocaleString() } }
+                    }
+                }
+            });
+        }
+    }
+    // Al entrar, el dashboard muestra el resumen del día de hoy ("Volver al inicio" muestra el tablero normal)
+    $('res-fecha').value = hoyISO();
+    $('res-mes').value = hoyISO().slice(0, 7);
+    window.cargarPeriodo('dia');
+})();
+</script>
 
 <!-- AI Assistant Floating Button -->
 <button id="btn-ai-assistant" class="fixed bottom-6 right-6 w-14 h-14 bg-sky-500 text-white rounded-full shadow-lg hover:scale-110 transition-all flex items-center justify-center z-50 group">

@@ -22,30 +22,66 @@ function mejorHrefActivo(array $menu, string $current): ?string {
     return $mejor;
 }
 
-// Nav tipo "píldora": ítem activo = fondo sky-500 sólido; inactivo = ícono gris simple.
-// Un solo color de acento (el azul sky de siempre), estructura inspirada en la referencia.
-function navLink(string $href, string $icon, string $label, ?string $mejorHref): string {
-    $active = $href === $mejorHref;
-    $cls = $active
-        ? "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-white bg-sky-500 shadow-sm shadow-sky-500/30"
-        : "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 hover:text-white transition-colors";
-    $iconCls = $active ? 'text-white' : 'text-slate-400';
-    $labelEsc = htmlspecialchars($label);
-    return "<a href=\"{$href}\" class=\"{$cls}\" :class=\"sidebarCollapsed ? 'justify-center px-0' : ''\" title=\"{$labelEsc}\"><i class=\"{$icon} w-4 text-center {$iconCls}\"></i><span class=\"truncate\" x-show=\"!sidebarCollapsed\" x-cloak>{$labelEsc}</span></a>";
+// Menú lateral estilo clásico: fondo negro, ítems sueltos y grupos que se abren con flecha (como el sistema anterior).
+// Cada "section" del manifest se vuelve un grupo; la sección "Principal" queda como ítems sueltos arriba.
+function menuItemVisible(array $item): bool {
+    if (($item['type'] ?? '') === 'section') return false;
+    if (!empty($item['permission']) && !\App\Libraries\Auth::can($item['permission'])) return false;
+    if (!empty($item['superuser']) && !\App\Libraries\Auth::isSuperuser()) return false;
+    return true;
 }
 
-function renderMenuItem(array $item, ?string $mejorHref): string
-{
-    if (($item['type'] ?? '') === 'section') {
-        return '<p class="nav-section" x-show="!sidebarCollapsed" x-cloak>' . htmlspecialchars($item['label'] ?? '') . '</p>';
+/** @return array<int, array{label:string, items:array}> grupos en orden; label '' = ítems sueltos */
+function menuAgrupado(array $menu): array {
+    $grupos = []; $actual = null;
+    foreach ($menu as $item) {
+        if (($item['type'] ?? '') === 'section') {
+            $actual = count($grupos);
+            $grupos[] = ['label' => (string) ($item['label'] ?? ''), 'items' => []];
+            continue;
+        }
+        if ($actual === null) { $actual = count($grupos); $grupos[] = ['label' => '', 'items' => []]; }
+        if (menuItemVisible($item)) $grupos[$actual]['items'][] = $item;
     }
-    if (!empty($item['permission']) && !\App\Libraries\Auth::can($item['permission'])) {
-        return '';
+    return array_values(array_filter($grupos, fn ($g) => $g['items']));
+}
+
+function menuIconoGrupo(string $label): string {
+    return [
+        'Inventario' => 'fas fa-barcode', 'Ventas' => 'fas fa-heart', 'Clientes' => 'fas fa-users',
+        'Reportes' => 'fas fa-chart-bar', 'Administración' => 'fas fa-cog', 'Mantenimiento' => 'fas fa-wrench',
+    ][$label] ?? 'fas fa-folder';
+}
+
+function menuEnlace(array $item, ?string $mejorHref, bool $hijo): string {
+    $href     = (string) ($item['href'] ?? '#');
+    $activo   = $href === $mejorHref;
+    $labelEsc = htmlspecialchars((string) ($item['label'] ?? ''));
+    $icon     = (string) ($item['icon'] ?? 'fas fa-circle');
+    $cls      = 'sb-link' . ($hijo ? ' sb-hijo' : '') . ($activo ? ' sb-activo' : '');
+    return "<a href=\"{$href}\" class=\"{$cls}\" title=\"{$labelEsc}\"><i class=\"{$icon} sb-ico\"></i><span class=\"sb-texto truncate\">{$labelEsc}</span></a>";
+}
+
+function renderMenuLateral(array $menu, ?string $mejorHref): string {
+    $html = '';
+    foreach (menuAgrupado($menu) as $g) {
+        if ($g['label'] === '' || $g['label'] === 'Principal') {
+            foreach ($g['items'] as $it) $html .= menuEnlace($it, $mejorHref, false);
+            continue;
+        }
+        $abierto  = false;
+        foreach ($g['items'] as $it) { if (($it['href'] ?? null) === $mejorHref) $abierto = true; }
+        $labelEsc = htmlspecialchars($g['label']);
+        $ico      = (string) ($g['items'][0]['icon'] ?? 'fas fa-folder');   // el ícono que ya tenía el primer ítem del grupo
+        $html .= '<div x-data="{ open: ' . ($abierto ? 'true' : 'false') . ' }">'
+              . "<button type=\"button\" class=\"sb-link sb-grupo\" title=\"{$labelEsc}\" @click=\"sidebarCollapsed ? (toggleSidebar(), open = true) : open = !open\">"
+              . "<i class=\"{$ico} sb-ico\"></i><span class=\"sb-texto truncate flex-1 text-left\">{$labelEsc}</span>"
+              . "<i class=\"fas sb-flecha\" :class=\"open ? 'fa-angle-up' : 'fa-angle-down'\"></i></button>"
+              . '<div x-show="open" class="sb-sub">';
+        foreach ($g['items'] as $it) $html .= menuEnlace($it, $mejorHref, true);
+        $html .= '</div></div>';
     }
-    if (!empty($item['superuser']) && !\App\Libraries\Auth::isSuperuser()) {
-        return '';
-    }
-    return navLink($item['href'] ?? '#', $item['icon'] ?? 'fas fa-circle', $item['label'] ?? '', $mejorHref);
+    return $html;
 }
 
 // Migas de pan simples a partir del título/subtítulo de la página (patrón de la referencia:
@@ -79,7 +115,7 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
         }
     </script>
     <style>
-        @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
+        @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Ubuntu:wght@400;500;700&display=swap");
         body { font-family: "Inter", sans-serif; background: #f1f5f9; }
         .form-input, .form-select, .form-textarea { width:100%; padding:.5rem .75rem; border:1px solid #d1d5db; border-radius:.5rem; transition:all .2s; outline:none; }
         .form-input:focus, .form-select:focus, .form-textarea:focus { box-shadow:0 0 0 2px #0EA5E9; border-color:transparent; }
@@ -94,6 +130,32 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
         .nav-section { font-size:0.65rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#64748b; padding:0 .75rem; margin:1.25rem 0 .4rem; }
         .nav-section:first-child { margin-top:.5rem; }
         [x-cloak] { display:none !important; }
+
+        /* ── Menú lateral estilo clásico (negro, grupos con flecha, ítem activo azul) ── */
+        aside.sb { background:#0a3320; border-right:0; font-family:"Ubuntu","Inter",sans-serif; }
+        .sb-titulo { padding:.85rem 1.1rem .75rem; background:#072516; }
+        .sb-titulo p.sb-nombre { color:#fff; font-weight:700; font-size:1.05rem; line-height:1.2; }
+        .sb-link { display:flex; align-items:center; gap:0; width:100%; min-height:2.5rem; padding:.55rem 1.1rem; color:#e5e7eb; font-size:.875rem; background:#0a3320; border:0; border-top:1px solid #14472f; cursor:pointer; text-decoration:none; transition:background .15s, color .15s; }
+        .sb-link:hover { background:#0f4a2e; color:#fff; }
+        .sb-ico { width:2rem; flex-shrink:0; text-align:left; color:#a7d7b5; font-size:.95rem; }
+        .sb-flecha { margin-left:auto; color:#86c79a; font-size:.9rem; }
+        .sb-sub { background:#16603f; border-left:4px solid #5fd08a; }
+        .sb-sub .sb-link { background:#16603f; border-top:1px solid #227a52; padding-left:1.6rem; color:#e5e7eb; font-size:.84rem; }
+        .sb-sub .sb-link:hover { background:#1d7149; }
+        .sb-link.sb-activo, .sb-sub .sb-link.sb-activo { background:#2e9e4f; color:#fff; }
+        .sb-link.sb-activo .sb-ico { color:#fff; }
+        /* Menú contraído: una sola clase en el aside decide todo (sin depender de varios x-show) */
+        .sb-colapsado .sb-texto, .sb-colapsado .sb-flecha, .sb-colapsado .sb-sub, .sb-colapsado .sb-nombre-bloque { display:none !important; }
+        .sb-colapsado .sb-link { justify-content:center; padding-left:0; padding-right:0; }
+        .sb-colapsado .sb-ico { width:auto; text-align:center; }
+        .sb-logo-min { display:none; }
+        .sb-colapsado .sb-logo-min { display:flex; justify-content:center; }
+
+        /* Filas alternas blanco / celeste en todas las tablas. :where() no suma especificidad,
+           así que las filas con color propio (rosado sin stock, amarillo, seleccionada) lo conservan. */
+        :where(main table > tbody > tr:nth-child(even)) { background-color:#e6f3fb; }
+        :where(main table > tbody > tr:nth-child(odd))  { background-color:#ffffff; }
+        main table > tbody > tr { border-top:1px solid #a9d3ee !important; }   /* línea entre filas celeste más oscuro */
     </style>
     <?= $this->renderSection('extra_css') ?>
 </head>
@@ -101,32 +163,27 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
 <body class="min-h-screen flex" style="background:#f1f5f9;" x-data="sidebarState()" x-init="init()">
 
     <!-- ══ SIDEBAR ══ -->
-    <aside class="bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 overflow-y-auto z-40 transition-all duration-200" :class="sidebarCollapsed ? 'w-20' : 'w-64'">
+    <aside class="sb flex flex-col flex-shrink-0 overflow-y-auto overflow-x-hidden z-40 transition-all duration-200" :class="sidebarCollapsed ? 'w-20 sb-colapsado' : 'w-64'">
 
-        <!-- Logo / Empresa -->
-        <div class="px-4 py-4 border-b border-slate-800">
-            <div class="flex items-center gap-3" :class="sidebarCollapsed ? 'justify-center' : ''">
-                <div class="w-11 h-11 rounded-xl bg-white flex items-center justify-center flex-shrink-0 shadow-sm p-1">
+        <!-- Empresa -->
+        <div class="sb-titulo">
+            <div class="sb-logo-min">
+                <div class="w-10 h-10 rounded-lg bg-white flex items-center justify-center p-1">
                     <img src="/assets/img/logo-simbolo.png?v=2" alt="Inversiones Arango" class="w-full h-full object-contain">
                 </div>
-                <div x-show="!sidebarCollapsed" x-cloak class="min-w-0">
-                    <p class="text-sm font-extrabold text-white leading-tight truncate" title="<?= esc($empresa_actual['nombre_comercial'] ?? 'Sistema POS') ?>"><?= esc($empresa_actual['nombre_comercial'] ?? 'Sistema POS') ?></p>
-                    <?php if (!empty($sucursal_actual)): ?>
-                    <p class="text-xs text-slate-400 leading-none truncate"><?= esc($sucursal_actual['nombre']) ?></p>
-                    <?php endif; ?>
-                    <p class="text-[10px] text-slate-600 font-mono leading-none mt-0.5">v<?= APP_VERSION ?></p>
-                </div>
+            </div>
+            <div class="sb-nombre-bloque min-w-0">
+                <p class="sb-nombre truncate" title="<?= esc($empresa_actual['nombre_comercial'] ?? 'Sistema POS') ?>"><?= esc($empresa_actual['nombre_comercial'] ?? 'Sistema POS') ?></p>
+                <?php if (!empty($sucursal_actual)): ?>
+                <p class="text-xs text-gray-400 leading-none truncate mt-1"><?= esc($sucursal_actual['nombre']) ?> <span class="text-gray-600 font-mono">· v<?= APP_VERSION ?></span></p>
+                <?php endif; ?>
             </div>
         </div>
 
         <!-- Navegación dinámica (construida desde módulos instalados) -->
         <?php $menuItems = ModuleManager::getMenu(); $mejorHref = mejorHrefActivo($menuItems, $currentUri); ?>
-        <nav class="flex-1 px-2.5 pb-4">
-            <div class="space-y-0.5">
-                <?php foreach ($menuItems as $item): ?>
-                    <?= renderMenuItem($item, $mejorHref) ?>
-                <?php endforeach; ?>
-            </div>
+        <nav class="flex-1 pb-4">
+            <?= renderMenuLateral($menuItems, $mejorHref) ?>
         </nav>
     </aside>
 
@@ -321,6 +378,9 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
                     <i class="fas fa-home"></i>
                     <i class="fas fa-chevron-right text-[9px]"></i>
                     <span><?= esc($page_subtitle ?? 'Sistema de punto de venta e inventario') ?></span>
+                    <?php if (!empty($page_volver['url'])): ?>
+                    <a href="<?= esc($page_volver['url'], 'attr') ?>" class="ml-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-600 font-semibold hover:bg-sky-100 transition"><i class="fas fa-arrow-left text-[10px]"></i> <?= esc($page_volver['texto'] ?? 'Volver') ?></a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -384,6 +444,47 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
             };
         })();
     </script>
+    <style>
+        tr.fila-click { cursor: pointer; }
+        /* El botón "ver" (ojo) de las listas ya no se muestra: lo reemplaza el clic en la fila (sigue en la página para que la fila sepa a dónde ir) */
+        tbody tr a:has(> i.fa-eye), tbody tr button:has(> i.fa-eye) { display: none !important; }
+    </style>
+    <script>
+        /**
+         * Fila clicable en todas las listas: un clic en cualquier parte de la fila hace lo mismo que su botón
+         * "ver" (el ojo); si la fila no tiene ojo, lo que hace su lápiz (editar). Ctrl/clic central abre en
+         * otra pestaña. No actúa sobre enlaces, botones o campos de la fila, ni si se está seleccionando texto.
+         */
+        (function () {
+            function accionDe(tr) {
+                if (!tr || tr.closest('thead') || tr.closest('[data-sin-fila-click]')) return null;
+                const icono = tr.querySelector('a i.fa-eye, button i.fa-eye') ||
+                              tr.querySelector('a i.fa-pen, a i.fa-pencil, a i.fa-pencil-alt, a i.fa-edit, a i.fa-pen-to-square, button i.fa-pen, button i.fa-pencil, button i.fa-pencil-alt, button i.fa-edit, button i.fa-pen-to-square');
+                const el = icono ? icono.closest('a, button') : null;
+                return el && !el.disabled ? el : null;
+            }
+            const interactivo = 'a, button, input, select, textarea, label, summary, [onclick], [data-no-fila]';
+            document.addEventListener('mouseover', function (e) {
+                const tr = e.target.closest && e.target.closest('tbody tr');
+                if (tr && !tr.dataset.filaVista) { tr.dataset.filaVista = '1'; if (accionDe(tr)) tr.classList.add('fila-click'); }
+            });
+            function abrir(e) {
+                const tr = e.target.closest && e.target.closest('tbody tr');
+                if (!tr || e.target.closest(interactivo) || (window.getSelection && String(window.getSelection()).length)) return;
+                const el = accionDe(tr);
+                if (!el) return;
+                const nueva = e.ctrlKey || e.metaKey || e.button === 1;
+                if (el.tagName === 'A' && el.getAttribute('href') && el.getAttribute('href') !== '#') {
+                    if (nueva || el.target === '_blank') window.open(el.href, '_blank'); else location.href = el.href;
+                } else if (e.button === 0) {
+                    el.click();
+                }
+            }
+            document.addEventListener('click', abrir);
+            document.addEventListener('auxclick', function (e) { if (e.button === 1) abrir(e); });
+        })();
+    </script>
+    <?= view('partials/visor_foto') ?>
     <?= $this->renderSection('extra_js') ?>
 </body>
 </html>

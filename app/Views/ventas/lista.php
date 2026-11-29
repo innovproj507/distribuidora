@@ -60,27 +60,29 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
     <form method="get" id="ventas-search-form" class="flex flex-wrap items-end gap-3">
         <div class="flex-1 min-w-36">
-            <label class="block text-xs font-semibold text-gray-500 mb-1">Fecha Inicio</label>
+            <label class="block text-xs font-semibold text-gray-500 mb-1"><i class="fas fa-calendar-day mr-1"></i>Desde</label>
             <input type="date" name="fecha_inicio" value="<?= esc($fecha_inicio_actual) ?>"
                    class="w-full py-1.5 px-0 text-sm bg-transparent border-0 border-b border-gray-200 focus:border-sky-400 focus:ring-0 outline-none">
         </div>
         <div class="flex-1 min-w-36">
-            <label class="block text-xs font-semibold text-gray-500 mb-1">Fecha Fin</label>
+            <label class="block text-xs font-semibold text-gray-500 mb-1"><i class="fas fa-calendar-check mr-1"></i>Hasta</label>
             <input type="date" name="fecha_fin" value="<?= esc($fecha_fin_actual) ?>"
                    class="w-full py-1.5 px-0 text-sm bg-transparent border-0 border-b border-gray-200 focus:border-sky-400 focus:ring-0 outline-none">
         </div>
-        <div class="flex-1 min-w-28">
-            <label class="block text-xs font-semibold text-gray-500 mb-1">Estado</label>
-            <select name="estado" class="w-full py-1.5 px-0 text-sm bg-transparent border-0 border-b border-gray-200 focus:border-sky-400 focus:ring-0 outline-none appearance-none">
-                <option value="">Todos</option>
-                <option value="pagada" <?= $estado_actual == 'pagada' ? 'selected' : '' ?>>Pagadas</option>
-                <option value="pendiente" <?= $estado_actual == 'pendiente' ? 'selected' : '' ?>>Pendientes</option>
-                <option value="anulada" <?= $estado_actual == 'anulada' ? 'selected' : '' ?>>Anuladas</option>
-            </select>
+        <?php $chipV = 'inline-flex items-center justify-center gap-1 h-8 min-w-8 px-2.5 rounded-lg text-xs font-semibold transition-colors'; ?>
+        <input type="hidden" name="estado" value="<?= esc($estado_actual) ?>">
+        <div>
+            <p class="text-xs font-semibold text-gray-500 mb-1"><i class="fas fa-toggle-on mr-1"></i>Estado</p>
+            <div class="inline-flex bg-gray-50 border border-gray-100 rounded-xl p-0.5 gap-0.5">
+                <a href="#" data-filtro="estado" data-valor="" title="Todas" class="<?= $chipV ?> <?= $estado_actual === '' ? 'bg-slate-800 text-white' : 'text-gray-500 hover:text-slate-800' ?>">Todas</a>
+                <a href="#" data-filtro="estado" data-valor="pagada" title="Pagadas" aria-label="Pagadas" class="<?= $chipV ?> <?= $estado_actual === 'pagada' ? 'bg-emerald-500 text-white' : 'text-gray-500 hover:text-emerald-600' ?>"><i class="fas fa-circle-check"></i> Pagadas</a>
+                <a href="#" data-filtro="estado" data-valor="pendiente" title="Pendientes de pago" aria-label="Pendientes de pago" class="<?= $chipV ?> <?= $estado_actual === 'pendiente' ? 'bg-amber-500 text-white' : 'text-gray-500 hover:text-amber-600' ?>"><i class="fas fa-clock"></i> Pendientes</a>
+                <a href="#" data-filtro="estado" data-valor="anulada" title="Anuladas" aria-label="Anuladas" class="<?= $chipV ?> <?= $estado_actual === 'anulada' ? 'bg-red-500 text-white' : 'text-gray-500 hover:text-red-500' ?>"><i class="fas fa-ban"></i> Anuladas</a>
+            </div>
         </div>
         <!-- Autocomplete de clientes -->
         <div class="flex-1 min-w-40">
-            <label class="block text-xs font-semibold text-gray-500 mb-1">Cliente</label>
+            <label class="block text-xs font-semibold text-gray-500 mb-1"><i class="fas fa-user mr-1"></i>Cliente</label>
             <div x-data="ventasClienteFilter()" @click.outside="open = false" class="relative">
                 <input type="hidden" name="cliente" :value="selectedId">
                 <div class="relative">
@@ -133,59 +135,71 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
                 <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Factura</th>
                 <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha</th>
                 <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Cliente</th>
-                <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Forma de pago</th>
-                <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Total</th>
-                <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Estado</th>
+                <th class="px-5 py-3.5 bg-gray-50/80 text-left text-xs font-bold text-gray-500 uppercase tracking-wider" ><i class="fas fa-wallet mr-1"></i>Forma de pago</th>
+                <th class="px-5 py-3.5 bg-gray-50/80 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Total</th>
+                <th class="px-5 py-3.5 bg-gray-50/80 text-center text-xs font-bold text-gray-500 uppercase tracking-wider" ><i class="fas fa-toggle-on mr-1"></i>Estado</th>
                 <th class="px-5 py-3.5 bg-gray-50/80 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Acciones</th>
             </tr>
         </thead>
         <tbody class="bg-white divide-y divide-gray-50">
-            <?php foreach (($ventas ?? []) as $venta): ?>
+            <?php foreach (($ventas ?? []) as $venta): $anulada = ($venta['estado'] === 'anulada'); ?>
             <tr class="hover:bg-sky-50/40 transition-colors">
-                <td class="px-5 py-3.5 whitespace-nowrap">
+                <td class="px-5 py-3 whitespace-nowrap <?= $anulada ? 'opacity-60' : '' ?>">
                     <div class="flex items-center gap-3">
-                        <span class="w-8 h-8 rounded-lg bg-blue-500 text-white flex items-center justify-center text-xs shrink-0 shadow-sm shadow-blue-500/30"><i class="fas fa-receipt"></i></span>
-                        <span class="text-sm font-bold text-gray-800"><?= esc($venta['numero_factura']) ?></span>
+                        <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xs shrink-0"><i class="fas fa-receipt"></i></span>
+                        <span class="text-sm font-bold text-gray-800 <?= $anulada ? 'line-through' : '' ?>"><?= esc($venta['numero_factura']) ?></span>
                     </div>
                 </td>
-                <td class="px-5 py-3.5 whitespace-nowrap text-sm text-gray-600"><?= date("d/m/Y H:i", strtotime($venta['fecha'])) ?></td>
-                <td class="px-5 py-3.5 whitespace-nowrap text-sm text-gray-900"><?= esc($venta['cliente_nombre'] ?: "Consumidor Final") ?></td>
-                <td class="px-5 py-3.5 whitespace-nowrap text-sm">
+                <td class="px-5 py-3 whitespace-nowrap <?= $anulada ? 'opacity-60' : '' ?>">
+                    <?php $ts = strtotime($venta['fecha']); ?>
+                    <div class="text-sm text-gray-700 leading-tight"><?= date('d/m/Y', $ts) ?></div>
+                    <div class="text-xs text-gray-400"><?= date('H:i', $ts) ?></div>
+                </td>
+                <td class="px-5 py-3 text-sm text-gray-900 <?= $anulada ? 'opacity-60' : '' ?>"><?= esc($venta['cliente_nombre'] ?: "Consumidor Final") ?></td>
+                <td class="px-5 py-3 whitespace-nowrap">
+                    <div class="flex items-center gap-1">
                     <?php
                     // Formas de pago de la venta (ventas_pagos); las viejas sin pagos usan ventas.forma_pago
                     $formasPago = array_filter(explode(',', (string) ($venta['formas_pago'] ?: $venta['forma_pago'])));
-                    $estiloPago = ['EFECTIVO' => 'bg-emerald-50 text-emerald-700', 'YAPPY' => 'bg-sky-50 text-sky-700', 'TRANSFERENCIA' => 'bg-indigo-50 text-indigo-700',
-                                   'TARJETA' => 'bg-violet-50 text-violet-700', 'CREDITO' => 'bg-amber-50 text-amber-700', 'CHEQUE' => 'bg-gray-100 text-gray-700'];
-                    $nombrePago = ['EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CREDITO' => 'Crédito', 'CHEQUE' => 'Cheque', 'MIXTO' => 'Mixto'];
-                    foreach ($formasPago as $fp): $fp = strtoupper(trim($fp)); ?>
-                        <span class="inline-block px-2 py-0.5 rounded-md text-xs font-semibold mr-0.5 <?= $estiloPago[$fp] ?? 'bg-gray-100 text-gray-700' ?>"><?= esc($nombrePago[$fp] ?? ucfirst(strtolower($fp))) ?></span>
+                    $iconoPago = [
+                        'EFECTIVO'      => ['fa-money-bill-wave',       'bg-emerald-50 text-emerald-600', 'Efectivo'],
+                        'YAPPY'         => ['fa-mobile-screen-button',  'bg-sky-50 text-sky-600',         'Yappy'],
+                        'TRANSFERENCIA' => ['fa-building-columns',      'bg-indigo-50 text-indigo-600',   'Transferencia'],
+                        'TARJETA'       => ['fa-credit-card',           'bg-violet-50 text-violet-600',   'Tarjeta'],
+                        'CREDITO'       => ['fa-hand-holding-dollar',   'bg-amber-50 text-amber-600',     'Crédito'],
+                        'CHEQUE'        => ['fa-money-check-dollar',    'bg-gray-100 text-gray-600',      'Cheque'],
+                        'MIXTO'         => ['fa-shuffle',               'bg-pink-50 text-pink-600',       'Pago mixto'],
+                    ];
+                    foreach ($formasPago as $fp): $fp = strtoupper(trim($fp)); [$ico, $col, $nom] = $iconoPago[$fp] ?? ['fa-circle-dollar-to-slot', 'bg-gray-100 text-gray-600', ucfirst(strtolower($fp))]; ?>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap <?= $col ?>" title="<?= esc($nom) ?>"><i class="fas <?= $ico ?> text-[10px]"></i> <?= esc($nom) ?></span>
                     <?php endforeach; ?>
                     <?php if (!empty($venta['comprobante'])): ?>
-                        <a href="/m/api/venta/<?= (int) $venta['venta_id'] ?>/comprobante?v=<?= md5((string) $venta['comprobante']) ?>" target="_blank" title="Ver comprobante de pago" class="inline-block px-1.5 py-0.5 rounded-md text-xs bg-sky-100 text-sky-700 hover:bg-sky-200">📎</a>
+                        <a href="/m/api/venta/<?= (int) $venta['venta_id'] ?>/comprobante?v=<?= md5((string) $venta['comprobante']) ?>" target="_blank" title="Ver comprobante de pago" aria-label="Ver comprobante de pago"
+                           class="inline-flex w-8 h-8 rounded-lg items-center justify-center bg-sky-50 text-sky-600 hover:bg-sky-500 hover:text-white transition-colors"><i class="fas fa-paperclip text-sm"></i></a>
+                    <?php endif; ?>
+                    </div>
+                </td>
+                <td class="px-5 py-3 whitespace-nowrap text-right text-sm font-bold <?= $anulada ? 'text-gray-400 line-through' : 'text-gray-900' ?>">$<?= number_format((float)$venta['total'], 2) ?></td>
+                <td class="px-5 py-3 whitespace-nowrap text-center">
+                    <?php if ($venta['estado'] === 'pagada'): ?>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-emerald-100 text-emerald-600" title="Pagada"><i class="fas fa-check text-[10px]"></i> Pagada</span>
+                    <?php elseif ($venta['estado'] === 'pendiente'): ?>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-amber-100 text-amber-600" title="Pendiente de pago"><i class="fas fa-clock text-[10px]"></i> Pendiente</span>
+                    <?php else: ?>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-red-100 text-red-500" title="Anulada"><i class="fas fa-ban text-[10px]"></i> Anulada</span>
                     <?php endif; ?>
                 </td>
-                <td class="px-5 py-3.5 whitespace-nowrap text-sm font-bold text-gray-900">$<?= number_format((float)$venta['total'], 2) ?></td>
-                <td class="px-5 py-3.5 whitespace-nowrap">
-                    <?php
-                        $badgeClasses = 'bg-red-500 text-white';
-                        if ($venta['estado'] === 'pagada') $badgeClasses = 'bg-emerald-500 text-white';
-                        elseif ($venta['estado'] === 'pendiente') $badgeClasses = 'bg-amber-500 text-white';
-                    ?>
-                    <span class="px-2.5 py-1 inline-flex text-xs font-bold rounded-full <?= $badgeClasses ?>">
-                        <?= ucfirst(esc($venta['estado'])) ?>
-                    </span>
-                </td>
-                <td class="px-5 py-3.5 whitespace-nowrap text-right text-sm">
+                <td class="px-5 py-3 whitespace-nowrap text-right text-sm">
                     <div class="flex justify-end gap-1.5">
-                        <a href="/ventas/venta/<?= $venta['venta_id'] ?>" title="Ver Detalles"
-                           class="w-8 h-8 rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-colors flex items-center justify-center shadow-sm shadow-blue-500/30"><i class="fas fa-eye text-xs"></i></a>
+                        <a href="/ventas/venta/<?= (int) $venta['venta_id'] ?>" title="Ver detalle de la venta" aria-label="Ver detalle de la venta"
+                           class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-eye text-xs"></i></a>
                         <?php if ($venta['estado'] == 'pagada'): ?>
-                        <button onclick="imprimirFactura(<?= $venta['venta_id'] ?>)" title="Imprimir"
-                           class="w-8 h-8 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors flex items-center justify-center shadow-sm shadow-emerald-500/30"><i class="fas fa-print text-xs"></i></button>
+                        <button type="button" onclick="imprimirFactura(<?= (int) $venta['venta_id'] ?>)" title="Imprimir factura" aria-label="Imprimir factura"
+                           class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-print text-xs"></i></button>
                         <?php endif; ?>
                         <?php if ($venta['estado'] != 'anulada'): ?>
-                        <button onclick="abrirModalAnular(<?= (int) $venta['venta_id'] ?>, <?= esc(json_encode((string) $venta['numero_factura']), 'attr') ?>)" title="Anular"
-                           class="w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors flex items-center justify-center shadow-sm shadow-red-500/30"><i class="fas fa-ban text-xs"></i></button>
+                        <button type="button" onclick="abrirModalAnular(<?= (int) $venta['venta_id'] ?>, <?= esc(json_encode((string) $venta['numero_factura']), 'attr') ?>)" title="Anular venta" aria-label="Anular venta"
+                           class="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-ban text-xs"></i></button>
                         <?php endif; ?>
                     </div>
                 </td>
@@ -242,6 +256,24 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
 
 <?php $this->section('extra_js'); ?>
 <script>
+// El filtro de estado conserva lo escrito en las fechas, el cliente y la búsqueda
+document.querySelectorAll('#ventas-search-form [data-filtro]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var f = document.getElementById('ventas-search-form');
+        f.elements[a.dataset.filtro].value = a.dataset.valor;
+        f.submit();
+    });
+});
+    // El filtro de estado conserva las fechas y la búsqueda que ya están en el formulario
+    document.querySelectorAll('#ventas-search-form [data-filtro]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            var f = document.getElementById('ventas-search-form');
+            f.elements[a.dataset.filtro].value = a.dataset.valor;
+            f.submit();
+        });
+    });
     function ventasClienteFilter() {
         return {
             open: false,

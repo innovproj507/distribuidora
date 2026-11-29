@@ -205,6 +205,15 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
 
 <?php $this->section('extra_js'); ?>
 <script>
+    // El filtro de estado conserva las fechas y la búsqueda que ya están en el formulario
+    document.querySelectorAll('#cotizaciones-search-form [data-filtro]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            var f = document.getElementById('cotizaciones-search-form');
+            f.elements[a.dataset.filtro].value = a.dataset.valor;
+            f.submit();
+        });
+    });
     function cotizClienteFilter() {
         return {
             open: false,

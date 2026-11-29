@@ -113,6 +113,241 @@ class ProductoController extends BaseController
         ]);
     }
 
+    /** Historial de ventas de un producto en la tienda activa (con filtro de fechas). */
+    public function historialVentas(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) {
+            $this->error('Producto no encontrado o no autorizado.');
+            return redirect()->to('/inventario');
+        }
+        [$desde, $hasta] = $this->rangoFechas();
+        $params = [$productoId, $this->sucursalId()];
+        $where  = '';
+        if ($desde !== '') { $where .= ' AND DATE(v.fecha) >= ?'; $params[] = $desde; }
+        if ($hasta !== '') { $where .= ' AND DATE(v.fecha) <= ?'; $params[] = $hasta; }
+
+        $filas = Db::all(
+            "SELECT v.venta_id, v.numero_factura, v.fecha, v.estado, c.nombre AS cliente, u.username AS facturador,
+                    dep.nombre AS deposito, d.cantidad, d.cantidad_devuelta, d.precio, d.descuento, d.total_linea
+             FROM ventas_detalle d
+             JOIN ventas v ON v.venta_id = d.venta_id
+             LEFT JOIN clientes c ON c.cliente_id = v.cliente_id
+             LEFT JOIN users u ON u.id = v.vendedor_id
+             LEFT JOIN depositos dep ON dep.deposito_id = d.deposito_id
+             WHERE d.producto_id = ? AND v.sucursal_id = ? {$where}
+             ORDER BY v.fecha DESC, v.venta_id DESC LIMIT 500",
+            $params
+        );
+        $unidades = 0.0; $monto = 0.0;
+        foreach ($filas as $f) {
+            if ($f['estado'] !== 'anulada') {
+                $unidades += (float) $f['cantidad'] - (float) $f['cantidad_devuelta'];
+                $monto    += (float) $f['total_linea'];
+            }
+        }
+
+        return $this->render('inventario.historial', [
+            'page_title'    => 'Historial de ventas',
+            'page_volver'   => ['url' => "/inventario/{$productoId}", 'texto' => 'Volver al producto'],
+            'page_subtitle' => $producto['nombre'] ?? '',
+            'tipo'          => 'ventas',
+            'producto'      => $producto,
+            'productoId'    => $productoId,
+            'filas'         => $filas,
+            'resumen'       => ['movimientos' => count($filas), 'unidades' => $unidades, 'monto' => $monto],
+            'desde'         => $desde,
+            'hasta'         => $hasta,
+        ]);
+    }
+
+    /** Historial de compras de un producto en la tienda activa (con filtro de fechas). */
+    public function historialCompras(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) {
+            $this->error('Producto no encontrado o no autorizado.');
+            return redirect()->to('/inventario');
+        }
+        [$desde, $hasta] = $this->rangoFechas();
+        $params = [$productoId, $this->sucursalId()];
+        $where  = '';
+        if ($desde !== '') { $where .= ' AND c.fecha_compra >= ?'; $params[] = $desde; }
+        if ($hasta !== '') { $where .= ' AND c.fecha_compra <= ?'; $params[] = $hasta; }
+
+        $filas = Db::all(
+            "SELECT c.compra_id, c.numero_factura, c.numero_factura_proveedor, c.fecha_compra, c.estado, pr.nombre AS proveedor,
+                    dep.nombre AS deposito, d.cantidad, d.cantidad_recibida, d.costo, d.total_linea
+             FROM compras_detalle d
+             JOIN compras c ON c.compra_id = d.compra_id
+             LEFT JOIN proveedores pr ON pr.proveedor_id = c.proveedor_id
+             LEFT JOIN depositos dep ON dep.deposito_id = c.deposito_id
+             WHERE d.producto_id = ? AND c.sucursal_id = ? {$where}
+             ORDER BY c.fecha_compra DESC, c.compra_id DESC LIMIT 500",
+            $params
+        );
+        $unidades = 0.0; $monto = 0.0;
+        foreach ($filas as $f) {
+            if ($f['estado'] !== 'cancelada') {
+                $unidades += (float) $f['cantidad'];
+                $monto    += (float) $f['total_linea'];
+            }
+        }
+
+        return $this->render('inventario.historial', [
+            'page_title'    => 'Historial de compras',
+            'page_volver'   => ['url' => "/inventario/{$productoId}", 'texto' => 'Volver al producto'],
+            'page_subtitle' => $producto['nombre'] ?? '',
+            'tipo'          => 'compras',
+            'producto'      => $producto,
+            'productoId'    => $productoId,
+            'filas'         => $filas,
+            'resumen'       => ['movimientos' => count($filas), 'unidades' => $unidades, 'monto' => $monto],
+            'desde'         => $desde,
+            'hasta'         => $hasta,
+        ]);
+    }
+
+    /** Historial de cotizaciones donde aparece el producto (tienda activa, con filtro de fechas). */
+    public function historialCotizaciones(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) { $this->error('Producto no encontrado o no autorizado.'); return redirect()->to('/inventario'); }
+        [$desde, $hasta] = $this->rangoFechas();
+        $params = [$productoId, $this->sucursalId()];
+        $where  = '';
+        if ($desde !== '') { $where .= ' AND DATE(co.fecha) >= ?'; $params[] = $desde; }
+        if ($hasta !== '') { $where .= ' AND DATE(co.fecha) <= ?'; $params[] = $hasta; }
+        $filas = Db::all(
+            "SELECT co.cotizacion_id, co.numero, co.fecha, co.estado, c.nombre AS cliente, u.username AS vendedor,
+                    d.cantidad, d.precio, d.total_linea
+             FROM cotizaciones_detalle d
+             JOIN cotizaciones co ON co.cotizacion_id = d.cotizacion_id
+             LEFT JOIN clientes c ON c.cliente_id = co.cliente_id
+             LEFT JOIN users u ON u.id = co.vendedor_id
+             WHERE d.producto_id = ? AND co.sucursal_id = ? {$where}
+             ORDER BY co.fecha DESC, co.cotizacion_id DESC LIMIT 500",
+            $params
+        );
+        return $this->historialVista('cotizaciones', 'Historial de cotizaciones', $producto, $productoId, $filas,
+            ['movimientos' => count($filas), 'unidades' => array_sum(array_column($filas, 'cantidad')), 'monto' => array_sum(array_column($filas, 'total_linea'))], $desde, $hasta);
+    }
+
+    /** Historial de traslados que llevaron el producto (tienda activa, con filtro de fechas). */
+    public function historialTraslados(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) { $this->error('Producto no encontrado o no autorizado.'); return redirect()->to('/inventario'); }
+        [$desde, $hasta] = $this->rangoFechas();
+        $s = (int) $this->sucursalId();
+        $params = [$productoId, $s, $s];
+        $where  = '';
+        if ($desde !== '') { $where .= ' AND DATE(t.fecha_envio) >= ?'; $params[] = $desde; }
+        if ($hasta !== '') { $where .= ' AND DATE(t.fecha_envio) <= ?'; $params[] = $hasta; }
+        $filas = Db::all(
+            "SELECT t.traslado_id, t.fecha_envio, t.estado, do.nombre AS origen, dd.nombre AS destino,
+                    u.username AS usuario, d.cantidad, d.cantidad_recibida
+             FROM traslados_detalle d
+             JOIN traslados t ON t.traslado_id = d.traslado_id
+             JOIN depositos do ON do.deposito_id = t.deposito_origen_id
+             JOIN depositos dd ON dd.deposito_id = t.deposito_destino_id
+             LEFT JOIN users u ON u.id = t.usuario_envia_id
+             WHERE d.producto_id = ? AND (do.sucursal_id = ? OR dd.sucursal_id = ?) {$where}
+             ORDER BY t.fecha_envio DESC, t.traslado_id DESC LIMIT 500",
+            $params
+        );
+        return $this->historialVista('traslados', 'Historial de traslados', $producto, $productoId, $filas,
+            ['movimientos' => count($filas), 'unidades' => array_sum(array_column($filas, 'cantidad')), 'monto' => null], $desde, $hasta);
+    }
+
+    /** Ajustes de cantidad (conteos físicos y correcciones) del producto en la tienda activa. */
+    public function historialAjustes(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) { $this->error('Producto no encontrado o no autorizado.'); return redirect()->to('/inventario'); }
+        [$desde, $hasta] = $this->rangoFechas();
+        $params = [$productoId, $this->sucursalId()];
+        $where  = '';
+        if ($desde !== '') { $where .= ' AND DATE(m.fecha_registro) >= ?'; $params[] = $desde; }
+        if ($hasta !== '') { $where .= ' AND DATE(m.fecha_registro) <= ?'; $params[] = $hasta; }
+        $filas = Db::all(
+            "SELECT m.movimiento_id, m.fecha_registro, m.cantidad, m.saldo_anterior, m.saldo_nuevo, m.motivo,
+                    dep.nombre AS deposito, u.username AS usuario
+             FROM inventario_movimientos m
+             JOIN inventario i ON i.inventario_id = m.inventario_id
+             JOIN depositos dep ON dep.deposito_id = i.deposito_id
+             LEFT JOIN users u ON u.id = m.usuario_id
+             WHERE i.producto_id = ? AND dep.sucursal_id = ? AND m.tipo = 'ajuste' {$where}
+             ORDER BY m.fecha_registro DESC, m.movimiento_id DESC LIMIT 500",
+            $params
+        );
+        $neto = 0.0;
+        foreach ($filas as $f) { $neto += (float) $f['saldo_nuevo'] - (float) $f['saldo_anterior']; }
+        return $this->historialVista('ajustes', 'Ajustes de cantidad', $producto, $productoId, $filas,
+            ['movimientos' => count($filas), 'unidades' => $neto, 'monto' => null], $desde, $hasta);
+    }
+
+    /** Gráfica: ventas y compras del producto, mes a mes (últimos 12 meses) en la tienda activa. */
+    public function grafica(int $productoId)
+    {
+        $producto = ProductoService::buscar($productoId, (int) $this->empresaId());
+        if (!$producto) { $this->error('Producto no encontrado o no autorizado.'); return redirect()->to('/inventario'); }
+        $s = (int) $this->sucursalId();
+        $desde = date('Y-m-01', strtotime('-11 months'));
+        $ventas = array_column(Db::all(
+            "SELECT DATE_FORMAT(v.fecha, '%Y-%m') AS mes, SUM(d.cantidad - d.cantidad_devuelta) AS unidades, SUM(d.total_linea) AS monto
+             FROM ventas_detalle d JOIN ventas v ON v.venta_id = d.venta_id
+             WHERE d.producto_id = ? AND v.sucursal_id = ? AND v.estado != 'anulada' AND v.fecha >= ?
+             GROUP BY mes", [$productoId, $s, $desde]), null, 'mes');
+        $compras = array_column(Db::all(
+            "SELECT DATE_FORMAT(c.fecha_compra, '%Y-%m') AS mes, SUM(d.cantidad) AS unidades
+             FROM compras_detalle d JOIN compras c ON c.compra_id = d.compra_id
+             WHERE d.producto_id = ? AND c.sucursal_id = ? AND c.estado != 'cancelada' AND c.fecha_compra >= ?
+             GROUP BY mes", [$productoId, $s, $desde]), null, 'mes');
+        $meses = [];
+        for ($i = 11; $i >= 0; $i--) {
+            $m = date('Y-m', strtotime("-{$i} months", strtotime(date('Y-m-01'))));
+            $meses[] = [
+                'mes'            => $m,
+                'ventas'         => round((float) ($ventas[$m]['unidades'] ?? 0), 2),
+                'ventas_monto'   => round((float) ($ventas[$m]['monto'] ?? 0), 2),
+                'compras'        => round((float) ($compras[$m]['unidades'] ?? 0), 2),
+            ];
+        }
+        return $this->render('inventario.grafica', [
+            'page_title'    => 'Gráfica del producto',
+            'page_subtitle' => $producto['nombre'] ?? '',
+            'producto'      => $producto,
+            'productoId'    => $productoId,
+            'meses'         => $meses,
+        ]);
+    }
+
+    private function historialVista(string $tipo, string $titulo, array $producto, int $productoId, array $filas, array $resumen, string $desde, string $hasta)
+    {
+        return $this->render('inventario.historial', [
+            'page_title'    => $titulo,
+            'page_subtitle' => $producto['nombre'] ?? '',
+            'tipo'          => $tipo,
+            'producto'      => $producto,
+            'productoId'    => $productoId,
+            'filas'         => $filas,
+            'resumen'       => $resumen,
+            'desde'         => $desde,
+            'hasta'         => $hasta,
+        ]);
+    }
+
+    /** @return array{0: string, 1: string} desde y hasta (YYYY-MM-DD) válidos o vacíos */
+    private function rangoFechas(): array
+    {
+        $f = function (string $k): string {
+            $v = (string) ($this->request->getGet($k) ?? '');
+            return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
+        };
+        return [$f('desde'), $f('hasta')];
+    }
+
     public function kardex(): string
     {
         $sucursalId = $this->sucursalId();
@@ -240,6 +475,7 @@ class ProductoController extends BaseController
             ProductoService::actualizar($productoId, (int) $this->empresaId(), $datos, $this->preciosFormulario(['a', 'b', 'c', 'promocional']));
             ProductoService::guardarUnidades($productoId, $this->unidadesFormulario());
             $this->guardarVencimientos($productoId, $vencimientos);
+            $this->guardarUbicaciones($productoId);
             Db::commit();
         } catch (\DomainException $e) {
             Db::rollback();
@@ -608,6 +844,24 @@ class ProductoController extends BaseController
         }
         foreach ($vencimientos as $depositoId => $fecha) {
             \App\Libraries\InventarioService::fijarVencimiento($productoId, $depositoId, $fecha);
+        }
+    }
+
+    /**
+     * Ubicaciones del formulario: ubicacion[deposito_id] = 'A-3'. Solo depósitos que el usuario puede usar
+     * y donde el producto ya tiene registro de inventario. Vacío = sin ubicación.
+     */
+    private function guardarUbicaciones(int $productoId): void
+    {
+        foreach ((array) ($this->request->getPost('ubicacion') ?? []) as $depositoId => $ubicacion) {
+            if (!\App\Libraries\SucursalService::puedeUsarDeposito((int) $depositoId, (int) $this->sucursalId())) {
+                continue;
+            }
+            $ubicacion = mb_substr(trim((string) $ubicacion), 0, 100);
+            Db::query(
+                "UPDATE inventario SET ubicacion = ? WHERE producto_id = ? AND deposito_id = ?",
+                [$ubicacion !== '' ? $ubicacion : null, $productoId, (int) $depositoId]
+            );
         }
     }
 

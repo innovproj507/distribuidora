@@ -13,7 +13,7 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
 ?>
 <?php $this->section('content'); ?>
 
-<form action="/inventario/<?= $producto->producto_id ?>/editar" method="POST" enctype="multipart/form-data" class="max-w-4xl mx-auto"
+<form action="/inventario/<?= $producto->producto_id ?>/editar" method="POST" enctype="multipart/form-data" class="w-full"
       x-data='{
           precio: <?= json_encode($precioActual) ?>,
           costo: <?= json_encode(ver_costos() ? (float) $producto->costo : 0.0) ?>,
@@ -175,7 +175,7 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
     <!-- 4. Stock (solo lectura) -->
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-4">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h3 class="text-base font-bold text-gray-800">4. Stock por tienda</h3>
+            <h3 class="text-base font-bold text-gray-800">4. Stock y ubicación por depósito</h3>
             <a href="/inventario/<?= $producto->producto_id ?>" class="text-xs font-semibold text-sky-600 hover:text-sky-800">Agregar stock o ver movimientos <i class="fas fa-arrow-right ml-1"></i></a>
         </div>
         <label class="flex items-center gap-3 cursor-pointer select-none mb-3">
@@ -193,6 +193,13 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
                     <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider"><?= esc($inv['deposito_nombre']) ?></p>
                     <p class="text-lg font-black text-slate-800"><?= rtrim(rtrim(number_format((float) $inv['existencia'], 2), '0'), '.') ?> <span class="text-xs font-normal text-gray-400"><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></span></p>
                     <?php if ($dInv = \App\Libraries\ProductoService::desglose((float) $inv['existencia'], $unidades ?? [], $producto->unidad_medida ?? 'und')): ?><p class="text-xs font-medium text-sky-700"><?= esc($dInv) ?></p><?php endif; ?>
+                    <?php if ($editable): ?>
+                        <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mt-2">📍 Ubicación</label>
+                        <input type="text" name="ubicacion[<?= (int) $inv['deposito_id'] ?>]" value="<?= esc($inv['ubicacion'] ?? '', 'attr') ?>" maxlength="100"
+                               placeholder="Ej: A-3, pasillo 2" class="w-40 text-sm font-semibold border border-gray-200 rounded-lg px-2 py-1 bg-white focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
+                    <?php elseif (!empty($inv['ubicacion'])): ?>
+                        <p class="text-xs font-semibold text-gray-600 mt-1">📍 <?= esc($inv['ubicacion']) ?></p>
+                    <?php endif; ?>
                     <?php if ($editable): ?>
                         <div class="campo-vence" style="<?= empty($producto->controla_vencimiento) ? 'display:none' : '' ?>">
                         <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mt-1">Vence</label>
