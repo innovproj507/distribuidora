@@ -170,7 +170,7 @@ class PedidoController extends BaseController
             'catalogo'    => PedidoTiendaService::catalogo((int) $this->empresaId(), (int) $this->sucursalId()),
             'usuarioId'   => (int) Auth::id(),
             'editar'      => $editar,
-            'proveedores' => $editar ? Db::all("SELECT proveedor_id, nombre FROM proveedores WHERE empresa_id = ? AND estado = 'activo' ORDER BY nombre", [$this->empresaId()]) : [],
+            'proveedores' => Db::all("SELECT proveedor_id, nombre FROM proveedores WHERE empresa_id = ? AND estado = 'activo' ORDER BY nombre", [$this->empresaId()]),
         ];
     }
 
@@ -201,7 +201,8 @@ class PedidoController extends BaseController
                 (array) ($in['nuevos'] ?? []),
                 (string) ($in['notas'] ?? ''),
                 '',
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'deposito_id' => $this->depositoId()]
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'deposito_id' => $this->depositoId()],
+                ((int) ($in['proveedor_id'] ?? 0)) ?: null
             );
             Db::commit();
         } catch (\Throwable $e) {

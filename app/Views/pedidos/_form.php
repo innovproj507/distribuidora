@@ -37,6 +37,18 @@ $proveedores = $proveedores ?? [];
       <div><p class="text-[11px] text-gray-500">Lo hace</p><p class="font-semibold text-gray-900"><?= esc($quien) ?></p></div>
       <div><p class="text-[11px] text-gray-500">Montos</p><p class="font-semibold text-gray-400">Sin montos (los pone el comprador)</p></div>
     </div>
+    <?php if (!$editar): ?>
+    <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-3">
+      <label for="pf-prov" class="text-sm font-semibold text-gray-700"><i class="fas fa-truck mr-1 text-gray-400"></i>Proveedor</label>
+      <select id="pf-prov" onchange="PF.cambiarProveedor()" class="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm min-w-[16rem] focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        <option value="0">Automático: el proveedor de cada producto</option>
+        <?php foreach ($proveedores as $pr): ?>
+          <option value="<?= (int) $pr['proveedor_id'] ?>"><?= esc($pr['nombre']) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <span class="text-xs text-gray-400">Elige uno y todo el pedido va a ese proveedor. En automático se hace un pedido por proveedor.</span>
+    </div>
+    <?php endif; ?>
   </div>
 
   <!-- Búsqueda de productos -->
@@ -130,6 +142,8 @@ const PF = (() => {
   function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
   function num(n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2}); }
   function toast(m) { const t = document.getElementById('pf-toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.opacity = 0, 2500); }
+  function provId() { const s = document.getElementById('pf-prov'); return s ? (Number(s.value) || 0) : 0; }
+  function unico() { return !!EDITAR_ID || provId() > 0; }
   function provElegido() { const s = document.getElementById('pf-prov'); return s ? (s.options[s.selectedIndex].text.replace(/^— Sin proveedor —$/, 'Sin proveedor')) : ''; }
   function singular(w) { w = norm(w); return w.replace(/(es|s)$/, m => (w.length > 3 ? '' : m)); }
 
@@ -199,8 +213,8 @@ const PF = (() => {
     const items = elegidos();
     let html = '', prov = null, n = 0;
     items.forEach(p => {
-      const s = sel[p.id], nombreProv = EDITAR_ID ? provElegido() : (p.pvn || 'Sin proveedor');
-      if (nombreProv !== prov) { prov = nombreProv; html += `<tr class="bg-slate-50"><td colspan="6" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i class="fas fa-truck mr-1"></i>${esc(prov)} <span class="font-normal normal-case text-slate-400">${EDITAR_ID ? '· proveedor de este pedido' : '· una compra aparte'}</span></td></tr>`; }
+      const s = sel[p.id], nombreProv = unico() ? provElegido() : (p.pvn || 'Sin proveedor');
+      if (nombreProv !== prov) { prov = nombreProv; html += `<tr class="bg-slate-50"><td colspan="6" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i class="fas fa-truck mr-1"></i>${esc(prov)} <span class="font-normal normal-case text-slate-400">${unico() ? '· proveedor de este pedido' : (nombreProv === 'Sin proveedor' ? '· elige un proveedor arriba para estos' : '· una compra aparte')}</span></td></tr>`; }
       const ops = `<option value="0" ${s.u === 0 ? 'selected' : ''}>${esc(p.um)}</option>` + (p.pres || []).map(x => `<option value="${x.id}" ${s.u === x.id ? 'selected' : ''}>${esc(x.n)} ×${num(x.f)}</option>`).join('');
       n++;
       html += `<tr class="border-t border-gray-100">
@@ -221,7 +235,7 @@ const PF = (() => {
     }
     document.getElementById('pf-lineas').innerHTML = html;
     document.getElementById('pf-vacio').classList.toggle('hidden', items.length > 0 || (EDITAR_ID && EDITAR.bloqueadas.length > 0));
-    const provs = EDITAR_ID ? 1 : new Set(items.map(p => p.pvn || 'Sin proveedor')).size;
+    const provs = unico() ? 1 : new Set(items.map(p => p.pvn || 'Sin proveedor')).size;
     const total = items.length + nuevos.length + (EDITAR_ID ? EDITAR.bloqueadas.length : 0);
     document.getElementById('pf-resumen').textContent = total + (total === 1 ? ' producto' : ' productos') + (provs ? ' · ' + provs + (provs === 1 ? ' proveedor' : ' proveedores') : '');
     document.getElementById('pf-guardar').disabled = items.length === 0 && !(EDITAR_ID && EDITAR.bloqueadas.length);
@@ -326,12 +340,12 @@ const PF = (() => {
       if (guardando) return;
       const items = elegidos();
       if (!items.length) { toast('El pedido está vacío'); return; }
-      const provs = new Set(items.map(p => p.pvn || 'Sin proveedor')).size;
+      const provs = unico() ? 1 : new Set(items.map(p => p.pvn || 'Sin proveedor')).size;
       if (!confirm(EDITAR_ID ? `¿Guardar los cambios del pedido (${items.length} productos sin comprar)?` : `¿Guardar el pedido de ${items.length + nuevos.length} productos?\n\nSe crea ${provs === 1 ? 'un pedido' : provs + ' pedidos (uno por proveedor)'} y el comprador los verá para comprarlos.`)) return;
       guardando = true;
       const btn = document.getElementById('pf-guardar'); btn.disabled = true;
       try {
-        const r = await post(API, {editar_id: EDITAR_ID, proveedor_id: EDITAR_ID ? Number(document.getElementById('pf-prov').value) || 0 : 0, lineas: items.map(p => ({producto_id: p.id, cantidad: sel[p.id].q, unidad_id: sel[p.id].u || 0})), nuevos, notas: document.getElementById('pf-notas').value});
+        const r = await post(API, {editar_id: EDITAR_ID, proveedor_id: provId(), lineas: items.map(p => ({producto_id: p.id, cantidad: sel[p.id].q, unidad_id: sel[p.id].u || 0})), nuevos, notas: document.getElementById('pf-notas').value});
         try { localStorage.removeItem(CLAVE); } catch (e) {}
         if (EDITAR_ID && r.omitidas && r.omitidas.length) alert('Ya estaban comprados y no se tocaron: ' + r.omitidas.join(', '));
         location.href = EDITAR_ID ? BASE + '/' + EDITAR_ID : BASE;

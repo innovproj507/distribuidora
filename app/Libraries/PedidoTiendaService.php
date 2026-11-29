@@ -117,8 +117,11 @@ final class PedidoTiendaService
      * @param array  $ctx    empresa_id, sucursal_id, deposito_id
      * @return array{compra_id:int, numero:string, texto:string}
      */
-    public static function crear(array $lineas, array $nuevos, string $notas, string $texto, array $ctx): array
+    public static function crear(array $lineas, array $nuevos, string $notas, string $texto, array $ctx, ?int $proveedorForzado = null): array
     {
+        if ($proveedorForzado && !Db::value("SELECT COUNT(*) FROM proveedores WHERE proveedor_id = ? AND empresa_id = ?", [$proveedorForzado, $ctx['empresa_id']])) {
+            throw new \RuntimeException('El proveedor elegido no existe.');
+        }
         $deposito = (int) $ctx['deposito_id'];
         SucursalService::exigirDepositoDeSucursal($deposito, (int) $ctx['sucursal_id']);
 
@@ -147,7 +150,7 @@ final class PedidoTiendaService
             $costoBase = PrecioTienda::costo($pid, (int) $ctx['sucursal_id']);
             $items[] = [
                 'producto_id' => $pid,
-                'proveedor'   => (int) ($prod['proveedor_id'] ?? 0),
+                'proveedor'   => $proveedorForzado ?: (int) ($prod['proveedor_id'] ?? 0),
                 'cantidad'    => $cant,                 // en la presentación
                 'costo'       => $costoBase * $factor,  // costo de la presentación (estimado)
                 'unidad_id'   => $unidadId ?: null,
