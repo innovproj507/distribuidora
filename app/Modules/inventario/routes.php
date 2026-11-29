@@ -82,9 +82,15 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     // Compras
     // Hacer pedido (lista para el comprador en la ciudad por WhatsApp → compra pendiente)
     $routes->get('pedidos', 'PedidoController::index', ['filter' => 'permiso:pedidos.crear']);
+    $routes->get('pedidos/nuevo', 'PedidoController::nuevo', ['filter' => 'permiso:pedidos.crear']);
     $routes->post('pedidos/guardar', 'PedidoController::guardar', ['filter' => 'permiso:pedidos.crear']);
+    $routes->get('pedidos/(:num)', 'PedidoController::ver/$1', ['filter' => 'permiso:pedidos.crear']);
+    $routes->get('pedidos/(:num)/editar', 'PedidoController::editar/$1', ['filter' => 'permiso:pedidos.crear']);
+    $routes->get('pedidos/(:num)/imprimir', 'PedidoController::imprimir/$1', ['filter' => 'permiso:pedidos.crear']);
+    $routes->get('pedidos/(:num)/pdf', 'PedidoController::pdf/$1', ['filter' => 'permiso:pedidos.crear']);
     $routes->post('pedidos/config', 'PedidoController::config', ['filter' => 'permiso:pedidos.crear']);
-    $routes->get('pedidos/(:num)', 'PedidoController::detalle/$1', ['filter' => 'permiso:pedidos.crear']);
+    $routes->post('pedidos/(:num)/anular', 'PedidoController::anular/$1', ['filter' => 'permiso:pedidos.crear']);
+    $routes->post('pedidos/(:num)/linea/(:num)/quitar', 'PedidoController::quitarLinea/$1/$2', ['filter' => 'permiso:pedidos.crear']);
     $routes->get('compras', 'CompraController::index', ['filter' => 'permiso:compras.ver']);
     $routes->get('compras/nueva', 'CompraController::crear', ['filter' => 'permiso:compras.crear']);
     $routes->post('compras/guardar', 'CompraController::guardar', ['filter' => 'permiso:compras.crear']);

@@ -179,7 +179,7 @@ final class PedidoTiendaService
         $primera = true;
         foreach ($porProveedor as $provId => $grupo) {
             $provNombre = $provId ? (string) Db::value("SELECT nombre FROM proveedores WHERE proveedor_id = ?", [$provId]) : 'Sin proveedor';
-            $nota = 'Pedido de la tienda por WhatsApp (' . date('d/m/Y') . ') · ' . $provNombre;
+            $nota = 'Pedido interno (' . date('d/m/Y') . ') · ' . $provNombre;
             if (trim($notas) !== '') $nota .= "\nNota: " . mb_substr(trim($notas), 0, 500);
             if ($extra && $primera) $nota .= "\nProductos nuevos (no están en el sistema):\n" . implode("\n", $extra);
             $primera = false;
@@ -199,7 +199,7 @@ final class PedidoTiendaService
         $numeros = implode(' + ', array_column($creadas, 'numero'));
         $texto   = mb_substr(str_replace(self::MARCA_NUMERO, $numeros, $texto), 0, 20000);
         foreach ($creadas as $c) {
-            Db::update('compras', ['origen' => 'pedido', 'pedido_texto' => $texto, 'pedido_estado' => 'enviado'], ['compra_id' => $c['compra_id']]);
+            Db::update('compras', ['origen' => 'pedido', 'pedido_texto' => $texto !== '' ? $texto : null, 'pedido_estado' => 'enviado'], ['compra_id' => $c['compra_id']]);
         }
 
         return ['compra_id' => $creadas[0]['compra_id'], 'numero' => $numeros, 'texto' => $texto, 'compras' => $creadas];
@@ -258,6 +258,269 @@ final class PedidoTiendaService
             'telefono' => $tel,
             'wa'       => $tel !== '' ? EstadoCuenta::telefonoWhatsapp($tel) : '',
         ];
+    }
+
+    /** Notas del pedido sin la línea automática "Pedido interno (fecha) · proveedor". */
+    public static function notasUsuario(string $notas): string
+    {
+        $l = array_filter(preg_split('/\R/', trim($notas)) ?: [], fn ($x) => trim($x) !== '' && !str_starts_with(trim($x), 'Pedido interno ('));
+        return implode("\n", $l);
+    }
+
+    /** Mensaje de WhatsApp (con negritas) de un pedido, para mandarlo al comprador. */
+    public static function textoWhatsapp(array $p, string $tienda): string
+    {
+        $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+        $plural = function (string $u, float $q): string {
+            $u = mb_strtolower($u);
+            if ($q == 1.0 || preg_match('/\s/', $u) || in_array($u, ['uds', 'und', 'lb', 'kg', 'oz', 'lt', 'm', 'pie', 'yd', 'pulg', 'gal'], true)) return $u;
+            return preg_match('/[aeiou]$/', $u) ? $u . 's' : $u . 'es';
+        };
+        $l = ['*PEDIDO DE COMPRA*', '*' . $p['proveedor'] . '*', 'Pedido ' . $p['numero_factura'] . ' · ' . date('d/m/Y', strtotime((string) $p['fecha_registro']))];
+        if ($tienda !== '') $l[] = 'Para: ' . $tienda;
+        $l[] = '';
+        foreach ($p['items'] as $it) {
+            $u = mb_strtolower((string) $it['unidad']);
+            $l[] = '• ' . $n($it['pedida']) . ' ' . ($u === 'uds' ? ((float) $it['pedida'] == 1.0 ? 'und' : 'uds') : $plural($u, (float) $it['pedida'])) . ' ' . $it['nombre'];
+        }
+        $notas = self::notasUsuario((string) $p['notas']);
+        if ($notas !== '') { $l[] = ''; $l[] = '📝 ' . preg_replace('/\s*\n\s*/', ' · ', $notas); }
+        $l[] = '';
+        $l[] = 'Total: ' . count($p['items']) . (count($p['items']) === 1 ? ' producto' : ' productos');
+        return implode("\n", $l);
+    }
+
+    // ── Lista y ficha del pedido (pantallas internas) ─────────────────────────────────────────
+
+    /** Estado que se muestra de un pedido: el del pedido mientras espera, luego el de la compra. */
+    public static function etiquetaEstado(array $p): array
+    {
+        $estado = (string) $p['estado'];
+        if ($estado === 'pendiente') {
+            $paso = (string) ($p['pedido_estado'] ?? 'enviado');
+            if ($paso === 'en_compra') return ['en_compra', 'Comprando ' . (int) ($p['comprados'] ?? 0) . '/' . (int) ($p['lineas'] ?? 0), 'bg-sky-100 text-sky-800'];
+            if ($paso === 'comprado')  return ['comprado', 'Comprado · por recibir', 'bg-violet-100 text-violet-800'];
+            return ['nuevo', 'Por comprar', 'bg-amber-100 text-amber-800'];
+        }
+        return [
+            'parcialmente_recibida' => ['parcial', 'Llegó una parte', 'bg-sky-100 text-sky-800'],
+            'recibida'              => ['recibido', 'Recibido', 'bg-emerald-100 text-emerald-800'],
+            'cancelada'             => ['anulado', 'Anulado', 'bg-gray-100 text-gray-500'],
+        ][$estado] ?? [$estado, ucfirst($estado), 'bg-gray-100 text-gray-600'];
+    }
+
+    /**
+     * Pedidos de la sucursal activa (más recientes primero).
+     * @param string $filtro todos | nuevo | en_compra | comprado | recibido | anulado
+     */
+    public static function lista(int $empresaId, int $sucursalId, string $filtro = 'todos', string $buscar = '', int $limite = 200): array
+    {
+        $where  = "c.empresa_id = ? AND c.sucursal_id = ? AND c.origen = 'pedido'";
+        $params = [$empresaId, $sucursalId];
+        $where .= match ($filtro) {
+            'nuevo'     => " AND c.estado = 'pendiente' AND COALESCE(c.pedido_estado, 'enviado') = 'enviado'",
+            'en_compra' => " AND c.estado = 'pendiente' AND c.pedido_estado = 'en_compra'",
+            'comprado'  => " AND c.estado = 'pendiente' AND c.pedido_estado = 'comprado'",
+            'recibido'  => " AND c.estado IN ('recibida', 'parcialmente_recibida')",
+            'anulado'   => " AND c.estado = 'cancelada'",
+            default     => '',
+        };
+        if ($buscar !== '') {
+            $where .= " AND (c.numero_factura LIKE ? OR pv.nombre LIKE ?)";
+            array_push($params, "%{$buscar}%", "%{$buscar}%");
+        }
+        return Db::all(
+            "SELECT c.compra_id, c.numero_factura, c.estado, c.pedido_estado, c.fecha_registro, c.fecha_comprado, c.comprobantes,
+                    COALESCE(pv.nombre, 'Sin proveedor') AS proveedor, u.username AS creador, ub.username AS comprador,
+                    (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.compra_id) AS lineas,
+                    (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.compra_id AND d.comprado = 1) AS comprados
+             FROM compras c
+             LEFT JOIN proveedores pv ON pv.proveedor_id = c.proveedor_id
+             LEFT JOIN users u ON u.id = c.usuario_id
+             LEFT JOIN users ub ON ub.id = c.comprador_id
+             WHERE {$where}
+             ORDER BY c.compra_id DESC LIMIT " . max(1, min(500, $limite)),
+            $params
+        );
+    }
+
+    /** Conteo por estado para los botones de filtro de la lista. */
+    public static function conteos(int $empresaId, int $sucursalId): array
+    {
+        $r = Db::row(
+            "SELECT COUNT(*) AS todos,
+                    COALESCE(SUM(estado = 'pendiente' AND COALESCE(pedido_estado, 'enviado') = 'enviado'), 0) AS nuevo,
+                    COALESCE(SUM(estado = 'pendiente' AND pedido_estado = 'en_compra'), 0) AS en_compra,
+                    COALESCE(SUM(estado = 'pendiente' AND pedido_estado = 'comprado'), 0) AS comprado,
+                    COALESCE(SUM(estado IN ('recibida', 'parcialmente_recibida')), 0) AS recibido,
+                    COALESCE(SUM(estado = 'cancelada'), 0) AS anulado
+             FROM compras WHERE empresa_id = ? AND sucursal_id = ? AND origen = 'pedido'",
+            [$empresaId, $sucursalId]
+        ) ?? [];
+        return array_map('intval', $r);
+    }
+
+    /** Pedido completo para su pantalla: cabecera, líneas (pedido vs comprado) y fotos de factura. */
+    public static function ficha(int $compraId, int $empresaId, int $sucursalId): ?array
+    {
+        $p = Db::row(
+            "SELECT c.*, COALESCE(pv.nombre, 'Sin proveedor') AS proveedor, u.username AS creador, ub.username AS comprador,
+                    (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.compra_id) AS lineas,
+                    (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.compra_id AND d.comprado = 1) AS comprados
+             FROM compras c
+             LEFT JOIN proveedores pv ON pv.proveedor_id = c.proveedor_id
+             LEFT JOIN users u ON u.id = c.usuario_id
+             LEFT JOIN users ub ON ub.id = c.comprador_id
+             WHERE c.compra_id = ? AND c.empresa_id = ? AND c.sucursal_id = ? AND c.origen = 'pedido'",
+            [$compraId, $empresaId, $sucursalId]
+        );
+        if (!$p) return null;
+        $p['fotos'] = json_decode((string) ($p['comprobantes'] ?? ''), true) ?: [];
+        $p['items'] = [];
+        foreach (Db::all(
+            "SELECT d.detalle_id, d.cantidad, d.cantidad_pedida, d.cantidad_recibida, d.comprado, d.costo, d.total_linea, d.presentacion, d.factor_presentacion,
+                    p.codigo, p.nombre, p.unidad_medida
+             FROM compras_detalle d JOIN productos p ON p.producto_id = d.producto_id
+             WHERE d.compra_id = ? ORDER BY p.nombre", [$compraId]) as $d) {
+            $factor = max(1.0, (float) $d['factor_presentacion']);
+            $pedida = (float) ($d['cantidad_pedida'] ?? $d['cantidad']);
+            $p['items'][] = [
+                'id'       => (int) $d['detalle_id'],
+                'codigo'   => $d['codigo'],
+                'nombre'   => $d['nombre'],
+                'unidad'   => $factor > 1 && $d['presentacion'] ? (string) $d['presentacion'] : ProductoService::abreviatura((string) ($d['unidad_medida'] ?: 'und')),
+                'pedida'   => round($pedida / $factor, 2),
+                'estado'   => (int) $d['comprado'],
+                'comprada' => (int) $d['comprado'] === 1 ? round((float) $d['cantidad'] / $factor, 2) : null,
+                'recibida' => round((float) $d['cantidad_recibida'] / $factor, 2),
+                'costo'    => round((float) $d['costo'] * $factor, 4),
+                'total'    => (float) $d['total_linea'],
+            ];
+        }
+        return $p;
+    }
+
+    // ── Cambios a un pedido que todavía no se compra del todo ────────────────────────────────
+
+    private static function pedidoEditable(int $compraId, int $empresaId, int $sucursalId): array
+    {
+        $c = Db::row(
+            "SELECT * FROM compras WHERE compra_id = ? AND empresa_id = ? AND sucursal_id = ? AND origen = 'pedido' AND estado = 'pendiente'
+               AND COALESCE(pedido_estado, 'enviado') IN ('enviado', 'en_compra')", [$compraId, $empresaId, $sucursalId]);
+        if (!$c) throw new \RuntimeException('Este pedido ya no admite cambios (ya está comprado, recibido o anulado).');
+        return $c;
+    }
+
+    private static function recalcular(int $compraId): void
+    {
+        $t = round((float) Db::value("SELECT COALESCE(SUM(total_linea), 0) FROM compras_detalle WHERE compra_id = ?", [$compraId]), 2);
+        Db::update('compras', ['monto_subtotal' => $t, 'monto_itbms' => 0, 'monto_total' => $t], ['compra_id' => $compraId]);
+    }
+
+    /** Datos para editar un pedido: lo que se puede cambiar, lo ya comprado (bloqueado) y el proveedor. */
+    public static function paraEditar(int $compraId, int $empresaId, int $sucursalId): ?array
+    {
+        try { $c = self::pedidoEditable($compraId, $empresaId, $sucursalId); } catch (\RuntimeException) { return null; }
+        $out = [
+            'id' => (int) $c['compra_id'], 'numero' => $c['numero_factura'], 'proveedor_id' => (int) ($c['proveedor_id'] ?? 0),
+            'proveedor' => (string) (Db::value("SELECT nombre FROM proveedores WHERE proveedor_id = ?", [(int) ($c['proveedor_id'] ?? 0)]) ?: 'Sin proveedor'),
+            'notas' => (string) $c['notas'], 'lineas' => [], 'bloqueadas' => [],
+        ];
+        foreach (Db::all(
+            "SELECT d.producto_id, d.cantidad, d.cantidad_pedida, d.comprado, d.presentacion, d.factor_presentacion, p.codigo, p.nombre, p.unidad_medida
+             FROM compras_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.compra_id = ? ORDER BY p.nombre", [$compraId]) as $d) {
+            $factor = max(1.0, (float) $d['factor_presentacion']);
+            $pedida = (float) ($d['cantidad_pedida'] ?? $d['cantidad']);
+            if ((int) $d['comprado'] === 1) {
+                $out['bloqueadas'][] = [
+                    'codigo' => $d['codigo'], 'nombre' => $d['nombre'], 'comprada' => round((float) $d['cantidad'] / $factor, 2),
+                    'unidad' => $factor > 1 && $d['presentacion'] ? (string) $d['presentacion'] : ProductoService::abreviatura((string) ($d['unidad_medida'] ?: 'und')),
+                ];
+                continue;
+            }
+            $unidadId = 0;
+            if ($factor > 1 && $d['presentacion'] !== null) {
+                $unidadId = (int) Db::value("SELECT unidad_id FROM productos_unidades WHERE producto_id = ? AND LOWER(nombre) = LOWER(?) LIMIT 1", [(int) $d['producto_id'], $d['presentacion']]);
+            }
+            $out['lineas'][] = ['producto_id' => (int) $d['producto_id'], 'unidad_id' => $unidadId, 'cantidad' => round($pedida / ($unidadId ? $factor : 1), 2)];
+        }
+        return $out;
+    }
+
+    /**
+     * Guarda los cambios de un pedido que todavía no se terminó de comprar: cambia el proveedor y
+     * reemplaza las líneas sin comprar por las del formulario (las ya compradas no se tocan).
+     *
+     * @return array{lineas:int, omitidas:string[]}
+     */
+    public static function actualizar(int $compraId, ?int $proveedorId, array $lineas, array $nuevos, string $notas, array $ctx): array
+    {
+        $c = self::pedidoEditable($compraId, (int) $ctx['empresa_id'], (int) $ctx['sucursal_id']);
+        if ($proveedorId && !Db::value("SELECT COUNT(*) FROM proveedores WHERE proveedor_id = ? AND empresa_id = ?", [$proveedorId, $ctx['empresa_id']])) {
+            throw new \RuntimeException('El proveedor elegido no existe.');
+        }
+
+        $compradas = [];
+        foreach (Db::all("SELECT producto_id FROM compras_detalle WHERE compra_id = ? AND comprado = 1", [$compraId]) as $r) $compradas[(int) $r['producto_id']] = true;
+
+        // Validar todo antes de borrar nada
+        $nuevasLineas = []; $omitidas = []; $vistos = [];
+        foreach ($lineas as $l) {
+            $pid  = (int) ($l['producto_id'] ?? 0);
+            $cant = round((float) ($l['cantidad'] ?? 0), 2);
+            if ($pid <= 0 || $cant <= 0 || isset($vistos[$pid])) continue;
+            $vistos[$pid] = true;
+            if (!Db::value("SELECT COUNT(*) FROM productos WHERE producto_id = ? AND empresa_id = ? AND estado = 'activo'", [$pid, $ctx['empresa_id']])) {
+                throw new \RuntimeException('Un producto del pedido ya no existe o está inactivo. Recarga la página.');
+            }
+            if (isset($compradas[$pid])) { $omitidas[] = (string) Db::value("SELECT nombre FROM productos WHERE producto_id = ?", [$pid]); continue; }
+            $unidadId = (int) ($l['unidad_id'] ?? 0);
+            $factor = 1.0; $presNom = '';
+            if ($unidadId > 0) {
+                $u = Db::row("SELECT nombre, factor_conversion FROM productos_unidades WHERE unidad_id = ? AND producto_id = ?", [$unidadId, $pid]);
+                if (!$u) throw new \RuntimeException('La presentación elegida no es de ese producto. Recarga la página.');
+                $factor = max(1.0, (float) $u['factor_conversion']); $presNom = (string) $u['nombre'];
+            }
+            $base = round($cant * $factor, 2);
+            $costo = PrecioTienda::costo($pid, (int) $ctx['sucursal_id']);
+            $nuevasLineas[] = [
+                'compra_id' => $compraId, 'producto_id' => $pid, 'cantidad' => $base, 'cantidad_recibida' => 0, 'comprado' => 0,
+                'cantidad_pedida' => $base, 'costo' => $costo, 'presentacion' => $presNom !== '' ? $presNom : null,
+                'factor_presentacion' => $factor, 'itbms' => 0, 'total_linea' => round($base * $costo, 2),
+            ];
+        }
+        if (!$nuevasLineas && !$compradas) throw new \RuntimeException('El pedido debe tener al menos un producto. Si ya no hace falta, anúlalo.');
+
+        Db::query("DELETE FROM compras_detalle WHERE compra_id = ? AND comprado <> 1", [$compraId]);
+        foreach ($nuevasLineas as $linea) Db::insert('compras_detalle', $linea);
+        self::recalcular($compraId);
+
+        $nota = trim((string) $c['notas']);
+        $extra = [];
+        foreach ($nuevos as $n) {
+            $nombre = mb_substr(trim((string) ($n['nombre'] ?? '')), 0, 120);
+            $cant = round((float) ($n['cantidad'] ?? 0), 2);
+            if ($nombre !== '' && $cant > 0) $extra[] = '- ' . rtrim(rtrim(number_format($cant, 2, '.', ''), '0'), '.') . ' ' . mb_substr(trim((string) ($n['unidad'] ?? '')), 0, 20) . ' ' . $nombre;
+        }
+        if ($extra) $nota .= "\nProductos nuevos agregados (" . date('d/m/Y') . "):\n" . implode("\n", $extra);
+        if (trim($notas) !== '') $nota .= "\nNota (" . date('d/m/Y') . '): ' . mb_substr(trim($notas), 0, 500);
+        Db::update('compras', ['proveedor_id' => $proveedorId ?: null, 'notas' => $nota], ['compra_id' => $compraId]);
+
+        return ['lineas' => count($nuevasLineas), 'omitidas' => $omitidas];
+    }
+
+    /** Quita una línea que todavía no se compró (el pedido debe quedar con al menos una). */
+    public static function quitarLinea(int $compraId, int $detalleId, int $empresaId, int $sucursalId): void
+    {
+        self::pedidoEditable($compraId, $empresaId, $sucursalId);
+        $d = Db::row("SELECT comprado FROM compras_detalle WHERE detalle_id = ? AND compra_id = ?", [$detalleId, $compraId]);
+        if (!$d) throw new \RuntimeException('La línea no es de este pedido.');
+        if ((int) $d['comprado'] === 1) throw new \RuntimeException('Esa línea ya se compró: no se puede quitar.');
+        if ((int) Db::value("SELECT COUNT(*) FROM compras_detalle WHERE compra_id = ?", [$compraId]) <= 1) {
+            throw new \RuntimeException('El pedido debe tener al menos un producto. Si ya no hace falta, anúlalo.');
+        }
+        Db::query("DELETE FROM compras_detalle WHERE detalle_id = ?", [$detalleId]);
+        self::recalcular($compraId);
     }
 
     // ── Comprador en la ciudad ────────────────────────────────────────────────────────────────

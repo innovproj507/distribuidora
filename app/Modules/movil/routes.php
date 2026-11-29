@@ -50,10 +50,16 @@ $routes->group('m', ['filter' => ['movilauth', 'sucursal']], static function ($r
     $routes->post('api/conteo/(:num)/aplicar', 'MovilApiController::aplicarConteo/$1');
     $routes->post('api/conteo/(:num)/cancelar', 'MovilApiController::cancelarConteo/$1');
     $routes->get('pedido', 'MovilController::pedido'); // enlace viejo → /m/pedidos
-    $routes->get('pedidos', 'PedidoController::movil');
-    $routes->post('api/pedidos/guardar', 'PedidoController::guardar');
+    $routes->get('pedidos', 'PedidoController::movilLista');
+    $routes->get('pedidos/nuevo', 'PedidoController::movilNuevo');
+    $routes->get('pedidos/(:num)', 'PedidoController::movilVer/$1');
+    $routes->get('pedidos/(:num)/editar', 'PedidoController::movilEditar/$1');
+    $routes->get('pedidos/(:num)/imprimir', 'PedidoController::imprimir/$1');
+    $routes->get('pedidos/(:num)/pdf', 'PedidoController::pdf/$1');
     $routes->post('api/pedidos/config', 'PedidoController::config');
-    $routes->get('api/pedidos/(:num)', 'PedidoController::detalle/$1');
+    $routes->post('api/pedidos/guardar', 'PedidoController::guardar');
+    $routes->post('api/pedidos/(:num)/anular', 'PedidoController::anular/$1');
+    $routes->post('api/pedidos/(:num)/linea/(:num)/quitar', 'PedidoController::quitarLinea/$1/$2');
     // Comprador en la ciudad: lista de compras de los pedidos de las tiendas
     $routes->get('comprar', 'CompradorController::lista', ['filter' => 'permiso:compras.comprar']);
     $routes->get('comprar/(:num)', 'CompradorController::pedido/$1', ['filter' => 'permiso:compras.comprar']);

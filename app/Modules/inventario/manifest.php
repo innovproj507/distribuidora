@@ -24,7 +24,8 @@ return [
         ['type' => 'section', 'label' => 'Compras'],
         ['type' => 'link', 'label' => 'Lista de compras', 'icon' => 'fas fa-file-invoice-dollar',  'href' => '/compras'],
         ['type' => 'link', 'label' => 'Nueva compra',     'icon' => 'fas fa-plus-circle',          'href' => '/compras/nueva', 'permission' => 'compras.crear'],
-        ['type' => 'link', 'label' => 'Hacer pedido',     'icon' => 'fab fa-whatsapp',             'href' => '/pedidos', 'permission' => 'pedidos.crear'],
+        ['type' => 'link', 'label' => 'Pedidos',          'icon' => 'fas fa-clipboard-list',       'href' => '/pedidos', 'permission' => 'pedidos.crear'],
+        ['type' => 'link', 'label' => 'Nuevo pedido',     'icon' => 'fas fa-plus-circle',          'href' => '/pedidos/nuevo', 'permission' => 'pedidos.crear'],
         ['type' => 'link', 'label' => 'OC Automáticas',   'icon' => 'fas fa-robot',                'href' => '/compras/sugerencias'],
     ],
 ];
