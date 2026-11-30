@@ -32,7 +32,7 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/movil/app.css?v=7">
+<link rel="stylesheet" href="/movil/app.css?v=8">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body class="pb-24">
@@ -76,7 +76,7 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
       <span class="navline"></span>
     </a>
   <?php endif; ?>
-  <?php if (Auth::can('compras.comprar')): ?>
+  <?php if (Auth::can('compras.comprar') && !Auth::can('pos.usar')): ?>
     <a href="/m/comprar" class="<?= $navClase('comprar') ?>">
       <span class="navico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.5 3h2l2.4 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 7H6"/></svg></span>
       <span class="text-[10px]">Comprar</span>

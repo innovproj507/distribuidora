@@ -95,11 +95,13 @@ $sube = $dif >= 0;
     'wallet'=> '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
     'clip'  => '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
     'check' => '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    'cart'  => '<circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.5 3h2l2.4 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 7H6"/>',
     'truck' => '<path d="M1 6h13v10H1zM14 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   ];
   $accesos = [
     ['productos.ver|inventario.ver', '/m/inventario', 'box',    'Productos'],
     ['compras.ver',                  '/m/compras',    'inbox',  'Compras'],
+    ['compras.comprar',              '/m/comprar',    'cart',   'Comprar'],
     ['clientes.ver',                 '/m/clientes',   'user',   'Clientes'],
     ['clientes.ver',                 '/m/cobrar',     'cash',   'Por cobrar'],
     ['ventas.ver',                   '/m/ventas',     'file',   'Historial'],
