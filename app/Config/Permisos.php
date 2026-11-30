@@ -109,6 +109,9 @@ class Permisos extends BaseConfig
             'traslados.recibir',
             'depositos.ver',
             'reportes.ver',
+            // Gastos y quincenas: solo en efectivo de su propia caja, con fecha de hoy
+            'gastos.ver',
+            'gastos.crear',
         ],
 
         'supervisor' => [
@@ -200,6 +203,10 @@ class Permisos extends BaseConfig
             'bitacora.ver',
             'sucursales.ver',
             'sucursales.gestionar',
+            // Gastos: cualquier forma de pago y fecha, colaboradores (sueldos) y anular
+            'gastos.ver',
+            'gastos.crear',
+            'gastos.gestionar',
         ],
 
         'auditor' => [
@@ -222,6 +229,7 @@ class Permisos extends BaseConfig
             'reportes.avanzados',
             'bitacora.ver',
             'sucursales.ver',
+            'gastos.ver',
         ],
 
     ];

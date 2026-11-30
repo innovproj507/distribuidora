@@ -58,7 +58,7 @@ function menuAgrupado(array $menu): array {
 function menuIconoGrupo(string $label): string {
     return [
         'Inventario' => 'fas fa-barcode', 'Ventas' => 'fas fa-heart', 'Clientes' => 'fas fa-users',
-        'Reportes' => 'fas fa-chart-bar', 'Administración' => 'fas fa-cog', 'Mantenimiento' => 'fas fa-wrench',
+        'Reportes' => 'fas fa-chart-bar', 'Gastos' => 'fas fa-money-bill-transfer', 'Administración' => 'fas fa-cog', 'Mantenimiento' => 'fas fa-wrench',
     ][$label] ?? 'fas fa-folder';
 }
 

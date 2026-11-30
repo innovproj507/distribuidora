@@ -26,6 +26,18 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     $routes->get('cajas', 'CajaController::index', ['filter' => 'permiso:cajas.ver']);
     $routes->get('cajas/(:num)', 'CajaController::detalle/$1', ['filter' => 'permiso:caja.usar,cajas.ver']);
 
+    // Gastos y pago de colaboradores por quincena (GastoService)
+    $routes->get('gastos', 'GastoController::index', ['filter' => 'permiso:gastos.ver,gastos.crear']);
+    $routes->get('gastos/nuevo', 'GastoController::nuevo', ['filter' => 'permiso:gastos.crear']);
+    $routes->post('gastos/guardar', 'GastoController::guardar', ['filter' => 'permiso:gastos.crear']);
+    $routes->get('gastos/pagar', 'GastoController::pagar', ['filter' => 'permiso:gastos.crear']);
+    $routes->post('gastos/pagar', 'GastoController::guardarPago', ['filter' => 'permiso:gastos.crear']);
+    $routes->post('gastos/(:num)/anular', 'GastoController::anular/$1', ['filter' => 'permiso:gastos.gestionar']);
+    $routes->get('gastos/(:num)/comprobante', 'GastoController::comprobante/$1', ['filter' => 'permiso:gastos.ver,gastos.crear']);
+    $routes->get('gastos/colaboradores', 'GastoController::colaboradores', ['filter' => 'permiso:gastos.ver,gastos.crear']);
+    $routes->get('gastos/colaboradores/(:num)', 'GastoController::colaborador/$1', ['filter' => 'permiso:gastos.ver,gastos.crear']);
+    $routes->post('gastos/colaboradores/guardar', 'GastoController::guardarColaborador', ['filter' => 'permiso:gastos.gestionar']);
+
     // Mini-API del POS (JSON)
     $routes->get('api/productos/buscar', 'VentaController::apiBuscarProductos');
     $routes->get('api/productos/(:num)/stock', 'VentaController::apiVerificarStock/$1');
