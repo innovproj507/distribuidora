@@ -71,6 +71,7 @@ $routes->group('m', ['filter' => ['movilauth', 'sucursal']], static function ($r
     $routes->get('api/traslado/(:num)', 'MovilApiController::traslado/$1');
     $routes->post('api/traslado', 'MovilApiController::enviarTraslado');
     $routes->post('api/traslado/(:num)/recibir', 'MovilApiController::recibirTraslado/$1');
+    $routes->post('api/traslado/(:num)/cancelar', 'MovilApiController::cancelarTraslado/$1');
     $routes->get('api/venta/(:num)', 'MovilApiController::venta/$1');
     // Devolver un producto / agregar uno olvidado (mismos servicios que el detalle web)
     $routes->post('api/venta/(:num)/devolver', 'VentaController::devolver/$1', ['filter' => 'permiso:ventas.anular']);

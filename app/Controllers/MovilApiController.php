@@ -771,10 +771,13 @@ class MovilApiController extends BaseController
         if (!Auth::can('traslados.ver')) return $this->json(['error' => 'Sin permiso.'], 403);
         $suc = $this->sucursalId();
         $t = Db::row(
-            "SELECT t.traslado_id, t.numero, t.estado, t.notas, dd.sucursal_id AS destino_sucursal_id
+            "SELECT t.traslado_id, t.numero, t.estado, t.notas, t.fecha_envio, t.fecha_recepcion, dd.sucursal_id AS destino_sucursal_id,
+                    bo.nombre AS origen_sucursal, bd.nombre AS destino_sucursal
              FROM traslados t
              JOIN depositos do ON t.deposito_origen_id = do.deposito_id
              JOIN depositos dd ON t.deposito_destino_id = dd.deposito_id
+             JOIN branches bo ON do.sucursal_id = bo.sucursal_id
+             JOIN branches bd ON dd.sucursal_id = bd.sucursal_id
              WHERE t.traslado_id = ? AND (do.sucursal_id = ? OR dd.sucursal_id = ?)",
             [$id, $suc, $suc]
         );
@@ -784,7 +787,25 @@ class MovilApiController extends BaseController
              FROM traslados_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.traslado_id = ? ORDER BY p.nombre",
             [$id]
         );
+        $t['puede_cancelar'] = $t['estado'] === 'en_transito' && (Auth::can('traslados.crear') || Auth::can('traslados.aprobar'));
         return $this->json($t);
+    }
+
+    /** POST /m/api/traslado/{id}/cancelar {motivo} — un traslado en tránsito vuelve al stock del origen. */
+    public function cancelarTraslado(int $id)
+    {
+        if (!Auth::can('traslados.crear') && !Auth::can('traslados.aprobar')) return $this->json(['error' => 'Sin permiso.'], 403);
+        $motivo = trim((string) ($this->jsonInput()['motivo'] ?? ''));
+        try {
+            Db::begin();
+            TrasladoService::cancelar($id, ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()], $motivo);
+            Db::commit();
+        } catch (\Throwable $e) {
+            Db::rollback();
+            return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo cancelar el traslado.'], 422);
+        }
+        AuditService::log('inventario.traslado', "Traslado #{$id} cancelado (móvil)" . ($motivo !== '' ? ": {$motivo}" : ''), $id, 'traslado', [], $this->empresaId());
+        return $this->json(['success' => true]);
     }
 
     /** POST /m/api/traslado {destino_id, notas, items[{producto_id, cantidad}]} — sale del depósito activo. */
