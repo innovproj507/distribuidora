@@ -106,7 +106,7 @@ function tarjeta(l) {
   const base = 'card !p-3';
   const img = l.img ? `<img src="${esc(l.img)}" loading="lazy" alt="" class="w-11 h-11 rounded-lg object-cover flex-shrink-0">` : `<div class="w-11 h-11 rounded-lg flex-shrink-0 flex items-center justify-center" style="background:var(--line)">📦</div>`;
   const cab = `<div class="flex items-center gap-2.5">${img}<div class="flex-1 min-w-0"><p class="text-sm font-semibold leading-tight">${esc(l.nombre)}</p>
-      <p class="text-[11px]" style="color:var(--ink-soft)"><span class="font-mono">${esc(l.codigo)}</span> · pedido: <b>${num(l.pedida)} ${esc(l.unidad)}</b></p></div></div>`;
+      <p class="text-[11px]" style="color:var(--ink-soft)"><span class="font-mono">${esc(l.codigo)}</span> · pedido: <b>${num(l.pedida)} ${esc(l.unidad)}</b>${l.factor > 1 ? ` <span style="color:var(--ink-soft)">(= ${num(l.pedida * l.factor)} ${esc(l.um)})</span>` : ''}</p></div></div>`;
   if (l.estado === 1) {
     return `<div class="${base}" style="border-left:4px solid var(--green)">${cab}
       <div class="flex items-center justify-between mt-2 text-sm"><span style="color:var(--green)">✔ Compré <b>${num(l.comprada)} ${esc(l.unidad)}</b> × ${din(l.costo)}</span>
@@ -119,7 +119,7 @@ function tarjeta(l) {
   }
   return `<div class="${base}">${cab}
     <div class="grid grid-cols-2 gap-2 mt-2.5">
-      <div><label class="text-[10px] font-semibold" style="color:var(--ink-soft)">Cantidad (${esc(l.unidad)})</label>
+      <div><label class="text-[10px] font-semibold" style="color:var(--ink-soft)">Cantidad (${esc(l.unidad)})${l.factor > 1 ? ' · ×' + num(l.factor) + ' ' + esc(l.um) : ''}</label>
         <input id="q-${l.id}" type="number" inputmode="decimal" step="any" min="0" value="${l.pedida}" class="field-input" style="padding:8px 10px"></div>
       <div><label class="text-[10px] font-semibold" style="color:var(--ink-soft)">Costo por ${esc(l.unidad)} ($)</label>
         <input id="c-${l.id}" type="number" inputmode="decimal" step="any" min="0" value="${l.costo > 0 ? l.costo : ''}" placeholder="0.00" class="field-input" style="padding:8px 10px"></div>

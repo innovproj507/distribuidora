@@ -74,7 +74,7 @@ $proveedores = $proveedores ?? [];
           <tr class="text-white text-xs uppercase tracking-wider">
             <th class="px-3 py-2.5 text-left w-10">#</th>
             <th class="px-3 py-2.5 text-left">Producto</th>
-            <th class="px-3 py-2.5 text-right hidden sm:table-cell">Hay</th>
+            <th class="px-3 py-2.5 text-right hidden sm:table-cell" title="Existencia actual en la tienda">En tienda</th>
             <th class="px-3 py-2.5 text-left hidden sm:table-cell">Presentación</th>
             <th class="px-3 py-2.5 text-center">Cantidad</th>
             <th class="px-2 py-2.5 w-10"></th>
@@ -226,7 +226,8 @@ const PF = (() => {
         <td class="px-3 py-2"><div class="flex items-center justify-center bg-gray-100 rounded-xl p-0.5 w-fit mx-auto">
           <button type="button" onclick="PF.mas(${p.id}, -1)" class="w-8 h-8 rounded-lg bg-white text-gray-700 font-bold" aria-label="Menos">−</button>
           <input type="number" min="0" step="any" inputmode="decimal" value="${s.q}" onchange="PF.cantidad(${p.id}, this.value)" class="w-14 text-center bg-transparent font-bold focus:outline-none">
-          <button type="button" onclick="PF.mas(${p.id}, 1)" class="w-8 h-8 rounded-lg text-white font-bold" style="background:#14532d" aria-label="Más">+</button></div></td>
+          <button type="button" onclick="PF.mas(${p.id}, 1)" class="w-8 h-8 rounded-lg text-white font-bold" style="background:#14532d" aria-label="Más">+</button></div>
+          ${s.u > 0 ? `<p class="text-[11px] text-center text-gray-500 mt-1">= <b>${num(s.q * factor(p, s.u))}</b> ${esc(p.um)}</p>` : ''}</td>
         <td class="px-2 py-2 text-center"><button type="button" onclick="PF.cantidad(${p.id}, 0)" class="text-gray-300 hover:text-rose-500 px-1" title="Quitar"><i class="fas fa-xmark"></i></button></td></tr>`;
     });
     if (EDITAR_ID && EDITAR.bloqueadas.length) {

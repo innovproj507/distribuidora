@@ -70,8 +70,9 @@ $compraUrl = ($movil ? '/m/compras/' : '/compras/') . (int) $pedido['compra_id']
         <tr>
           <td class="px-3 py-2 text-gray-400"><?= $i + 1 ?></td>
           <td class="px-3 py-2"><span class="font-mono text-xs text-gray-500"><?= esc($it['codigo']) ?></span> <span class="font-medium text-gray-900"><?= esc($it['nombre']) ?></span></td>
-          <td class="px-3 py-2 text-right font-semibold"><?= $n($it['pedida']) ?> <span class="text-xs font-normal text-gray-400"><?= esc($it['unidad']) ?></span></td>
-          <td class="px-3 py-2 text-right"><?= $it['comprada'] !== null ? '<b class="text-emerald-700">' . $n($it['comprada']) . '</b>' : '<span class="text-gray-300">—</span>' ?></td>
+          <td class="px-3 py-2 text-right font-semibold"><?= $n($it['pedida']) ?> <span class="text-xs font-normal text-gray-400"><?= esc($it['unidad']) ?></span>
+            <?php if ($it['factor'] > 1): ?><div class="text-[11px] font-normal text-gray-400">= <?= $n($it['pedida'] * $it['factor']) ?> <?= esc($it['um']) ?></div><?php endif; ?></td>
+          <td class="px-3 py-2 text-right"><?= $it['comprada'] !== null ? '<b class="text-emerald-700">' . $n($it['comprada']) . '</b>' . ($it['factor'] > 1 ? '<div class="text-[11px] font-normal text-gray-400">= ' . $n($it['comprada'] * $it['factor']) . ' ' . esc($it['um']) . '</div>' : '') : '<span class="text-gray-300">—</span>' ?></td>
           <?php if ($ver): ?>
             <td class="px-3 py-2 text-right text-gray-600"><?= $it['estado'] === 1 ? '$' . number_format($it['costo'], 2) : '<span class="text-gray-300">—</span>' ?></td>
             <td class="px-3 py-2 text-right font-semibold"><?= $it['estado'] === 1 ? '$' . number_format($it['total'], 2) : '<span class="text-gray-300">—</span>' ?></td>
