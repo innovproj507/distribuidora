@@ -32,7 +32,8 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/movil/app.css?v=5">
+<link rel="stylesheet" href="/movil/app.css?v=6">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body class="pb-24">
 
@@ -82,7 +83,7 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
       <span class="navline"></span>
     </a>
   <?php endif; ?>
-  <div class="w-16"></div>
+  <div class="w-20"></div>
   <?php if (Auth::can('clientes.ver')): ?>
     <a href="/m/clientes" class="<?= $navClase('clientes') ?>">
       <span class="navico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>

@@ -95,9 +95,9 @@ body{ font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
 }
 
 /* Botón flotante de acciones (+) con menú */
-.fab{ position:fixed; right:18px; bottom:98px; z-index:45; width:56px; height:56px; border-radius:50%; background:var(--navy-dark); color:white; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 22px -6px rgba(10,77,42,.6); }
-.fab svg{ transition:transform .2s; }
-.fab.abierto svg{ transform:rotate(45deg); }
+.fab-accion{ position:fixed; right:18px; bottom:98px; z-index:45; width:56px; height:56px; border-radius:50%; background:var(--navy-dark); color:white; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 22px -6px rgba(10,77,42,.6); }
+.fab-accion svg{ transition:transform .2s; }
+.fab-accion.abierto svg{ transform:rotate(45deg); }
 .fab-menu{ position:fixed; right:18px; bottom:166px; z-index:45; width:min(78vw, 290px); background:white; border-radius:20px; padding:6px; box-shadow:0 18px 40px -10px rgba(10,77,42,.45); border:1px solid var(--line); display:none; }
 .fab-menu.visible{ display:block; }
 .fab-menu a{ display:flex; align-items:center; gap:14px; padding:14px 12px; border-radius:14px; font-size:15px; color:var(--ink); }
@@ -134,3 +134,15 @@ body{ font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
 .toast-error{ background:var(--red); }
 .btn-primario{ width:100%; padding:13px; border-radius:14px; color:white; font-weight:600; background:linear-gradient(160deg, var(--navy) 0%, var(--navy-dark) 100%); }
 .btn-primario:disabled{ opacity:.6; }
+
+/* Pantallas compartidas con la web (pedidos…): en el celular todo más compacto */
+.m-compacto{ padding-top:18px; }
+.m-compacto .fas, .m-compacto .fab, .m-compacto .far{ font-size:.9em; }
+.m-compacto .barra-acciones{ display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; padding-bottom:4px; margin:0 -4px; padding-left:4px; padding-right:4px; scrollbar-width:none; }
+.m-compacto .barra-acciones > *{ flex:0 0 auto; padding:7px 11px !important; font-size:12.5px !important; border-radius:10px !important; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; }
+.m-compacto table{ font-size:12.5px; }
+.m-compacto th, .m-compacto td{ padding-left:8px !important; padding-right:8px !important; }
+.m-compacto input, .m-compacto select{ font-size:14px; }
+.navbar .navico svg{ width:20px; height:20px; }
+.fab-center svg{ width:28px; height:28px; stroke-width:2.2; }
+.m-compacto .barra-acciones{ max-width:100%; }

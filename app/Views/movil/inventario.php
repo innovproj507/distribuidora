@@ -41,7 +41,7 @@ if (\App\Libraries\Auth::can('productos.editar')) $acciones[] = ['/m/codigos', '
     <a href="<?= $url ?>"><span class="fi"><?= $emoji ?></span><?= $texto ?></a>
   <?php endforeach; ?>
 </div>
-<button type="button" id="fab" class="fab" aria-label="Acciones" onclick="document.getElementById('fab-menu').classList.toggle('visible'); this.classList.toggle('abierto')">
+<button type="button" id="fab" class="fab-accion" aria-label="Acciones" onclick="document.getElementById('fab-menu').classList.toggle('visible'); this.classList.toggle('abierto')">
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
 </button>
 <?php endif; ?>

@@ -8,7 +8,7 @@ $quien = (string) (\App\Libraries\Auth::user()['username'] ?? '');
 $editar = $editar ?? null;
 $proveedores = $proveedores ?? [];
 ?>
-<div id="pf" class="<?= $movil ? 'pb-28' : 'pb-24' ?>">
+<div id="pf" class="<?= $movil ? 'pb-28 m-compacto' : 'pb-24' ?>">
 
   <?php if ($editar): ?>
   <div class="mb-4 rounded-xl px-4 py-3 text-sm" style="background:#fff7ed; border:1px solid #fdba74; color:#9a3412">

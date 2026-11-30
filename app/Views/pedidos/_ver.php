@@ -14,10 +14,10 @@ $api = $movil ? '/m/api/pedidos' : '/pedidos';
 $fotoUrl = fn (int $i) => $movil ? "/m/api/compra/{$pedido['compra_id']}/factura/{$i}" : "/compras/{$pedido['compra_id']}/factura/{$i}";
 $compraUrl = ($movil ? '/m/compras/' : '/compras/') . (int) $pedido['compra_id'];
 ?>
-<div class="<?= $movil ? 'pb-4' : '' ?>">
+<div class="<?= $movil ? 'pb-4 m-compacto' : '' ?>">
   <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
     <a href="<?= $base ?>" class="text-sm text-gray-500 hover:text-gray-800"><i class="fas fa-arrow-left mr-1"></i>Pedidos</a>
-    <div class="flex gap-2 print:hidden">
+    <div class="barra-acciones flex gap-2 print:hidden">
       <?php if ($pedido['estado'] === 'pendiente' && ($pedido['pedido_estado'] ?? '') === 'comprado'): ?>
         <a href="<?= $compraUrl ?><?= $movil ? '' : '/recibir' ?>" class="px-3 py-2 rounded-xl text-sm font-semibold text-white" style="background:#14532d"><i class="fas fa-box-open mr-1"></i>Recibir mercancía</a>
       <?php endif; ?>

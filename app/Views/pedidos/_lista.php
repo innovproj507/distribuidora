@@ -7,7 +7,7 @@ use App\Libraries\PedidoTiendaService as S;
 
 $filtros = ['todos' => 'Todos', 'nuevo' => 'Por comprar', 'en_compra' => 'Comprando', 'comprado' => 'Por recibir', 'recibido' => 'Recibidos', 'anulado' => 'Anulados'];
 ?>
-<div class="<?= $movil ? 'pb-4' : '' ?>">
+<div class="<?= $movil ? 'pb-4 m-compacto' : '' ?>">
 
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <form method="get" class="flex items-center gap-2 flex-1 min-w-[12rem] max-w-md">
