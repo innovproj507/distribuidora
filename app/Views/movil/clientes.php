@@ -28,9 +28,15 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
 </div>
 <?php endif; ?>
 
+<div class="flex gap-2 overflow-x-auto pb-3" id="chips-clientes">
+  <button type="button" class="chip activo" data-f="todos" onclick="ponerFiltroCli('todos')">Todos <span class="opacity-70">· <?= count($clientes) ?></span></button>
+  <button type="button" class="chip" data-f="saldo" onclick="ponerFiltroCli('saldo')">Con saldo <span class="opacity-70">· <?= count($conSaldo) ?></span></button>
+  <button type="button" class="chip" data-f="excedidos" onclick="ponerFiltroCli('excedidos')">Excedidos</button>
+</div>
+
 <p class="text-sm text-center mt-8" id="msg-sin-busqueda" style="color:var(--ink-soft); display:none">Ningún cliente coincide con la búsqueda.</p>
 
-<div class="flex flex-col gap-2.5 pb-4">
+<div class="flex flex-col gap-2.5 pb-2" id="lista-clientes">
   <?php if (empty($clientes)): ?>
     <p class="text-sm text-center mt-8" style="color:var(--ink-soft)">Todavía no hay clientes registrados.</p>
   <?php endif; ?>
@@ -51,7 +57,7 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
     ];
   ?>
     <button type="button" onclick='verCliente(<?= json_encode($datos, JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
-            class="card text-left flex items-center gap-3 !p-3 cliente-card" data-busqueda="<?= esc($busqueda) ?>">
+            class="card text-left flex items-center gap-3 !p-3 cliente-card" data-busqueda="<?= esc($busqueda) ?>" data-saldo="<?= $saldo ?>" data-excedido="<?= $saldo > (float) $c['limite_credito'] ? 1 : 0 ?>">
       <div class="badge-icon text-lg" style="background:var(--navy-light)">👤</div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium truncate"><?= esc($c['nombre']) ?></p>
@@ -62,6 +68,16 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
       <?php endif; ?>
     </button>
   <?php endforeach; ?>
+</div>
+
+<!-- Paginación -->
+<div id="paginacion" class="flex items-center justify-between gap-2 mb-6" style="display:none">
+  <button type="button" id="pag-ant" onclick="irPaginaCli(paginaCli - 1)" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white border" style="border-color:var(--line); color:var(--navy)">‹ Anterior</button>
+  <div class="text-center">
+    <p class="text-sm font-semibold" id="pag-texto"></p>
+    <p class="text-[11px]" id="pag-rango" style="color:var(--ink-soft)"></p>
+  </div>
+  <button type="button" id="pag-sig" onclick="irPaginaCli(paginaCli + 1)" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white" style="background:var(--navy)">Siguiente ›</button>
 </div>
 
 <!-- Sheet: detalle de cliente -->
@@ -255,16 +271,52 @@ async function crearCliente(ev) {
   return false;
 }
 
-// Filtro local: la lista de clientes ya viene completa del servidor
-document.getElementById('input-busqueda').addEventListener('input', function () {
-  const q = this.value.trim().toLowerCase();
-  let visibles = 0;
-  document.querySelectorAll('.cliente-card').forEach(function (card) {
-    const coincide = !q || card.dataset.busqueda.indexOf(q) !== -1;
-    card.style.display = coincide ? 'flex' : 'none';
-    if (coincide) visibles++;
+// Filtro + paginación locales: la lista de clientes ya viene completa del servidor
+const POR_PAGINA = 15;
+let paginaCli = 1;
+let filtroCli = 'todos';
+const sinAcentos = function (s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+const tarjetasCli = Array.prototype.slice.call(document.querySelectorAll('.cliente-card'));
+tarjetasCli.forEach(function (c) { c.dataset.busqueda = sinAcentos(c.dataset.busqueda); });
+
+function ponerFiltroCli(f) {
+  filtroCli = f;
+  document.querySelectorAll('#chips-clientes .chip').forEach(function (b) { b.classList.toggle('activo', b.dataset.f === f); });
+  paginaCli = 1;
+  pintarClientes(true);
+}
+
+function irPaginaCli(n) {
+  paginaCli = n;
+  pintarClientes(true);
+}
+
+function pintarClientes(subir) {
+  const q = sinAcentos(document.getElementById('input-busqueda').value.trim());
+  const coinciden = tarjetasCli.filter(function (c) {
+    if (q && c.dataset.busqueda.indexOf(q) === -1) return false;
+    if (filtroCli === 'saldo' && !(parseFloat(c.dataset.saldo) > 0)) return false;
+    if (filtroCli === 'excedidos' && c.dataset.excedido !== '1') return false;
+    return true;
   });
-  document.getElementById('msg-sin-busqueda').style.display = visibles === 0 && q ? 'block' : 'none';
-});
+  const paginas = Math.max(1, Math.ceil(coinciden.length / POR_PAGINA));
+  paginaCli = Math.min(Math.max(1, paginaCli), paginas);
+  const desde = (paginaCli - 1) * POR_PAGINA;
+  tarjetasCli.forEach(function (c) { c.style.display = 'none'; });
+  coinciden.slice(desde, desde + POR_PAGINA).forEach(function (c) { c.style.display = 'flex'; });
+
+  document.getElementById('msg-sin-busqueda').style.display = coinciden.length === 0 && tarjetasCli.length ? 'block' : 'none';
+  const barra = document.getElementById('paginacion');
+  barra.style.display = coinciden.length > POR_PAGINA ? 'flex' : 'none';
+  document.getElementById('pag-texto').textContent = 'Página ' + paginaCli + ' de ' + paginas;
+  document.getElementById('pag-rango').textContent = (desde + 1) + '–' + Math.min(desde + POR_PAGINA, coinciden.length) + ' de ' + coinciden.length;
+  const ant = document.getElementById('pag-ant'), sig = document.getElementById('pag-sig');
+  ant.disabled = paginaCli <= 1; ant.style.opacity = ant.disabled ? .4 : 1;
+  sig.disabled = paginaCli >= paginas; sig.style.opacity = sig.disabled ? .4 : 1;
+  if (subir) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.getElementById('input-busqueda').addEventListener('input', function () { paginaCli = 1; pintarClientes(false); });
+pintarClientes(false);
 </script>
 <?php $this->endSection(); ?>
