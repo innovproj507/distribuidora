@@ -4,6 +4,21 @@
  * Helpers globales de la aplicación (autocargados en Config\Autoload::$helpers).
  */
 
+if (!function_exists('vista_movil')) {
+    /**
+     * ¿Se está usando un teléfono? Entonces las pantallas web se dibujan dentro del marco de la
+     * app móvil (encabezado + barra inferior). Se desactiva con la cookie vista_web (?web=1).
+     */
+    function vista_movil(): bool
+    {
+        if (!empty($_COOKIE['vista_web'])) {
+            return false;
+        }
+        $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+        return preg_match('/iPhone|iPod|Android.+Mobile|Windows Phone|BlackBerry|Opera Mini/i', $ua) === 1;
+    }
+}
+
 if (!function_exists('ver_costos')) {
     /**
      * ¿El usuario puede ver costos, márgenes, ganancia y valor del inventario a costo?

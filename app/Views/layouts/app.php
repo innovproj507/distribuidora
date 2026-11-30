@@ -4,6 +4,15 @@ use App\Libraries\ModuleManager;
 
 $currentUri = $_SERVER['REQUEST_URI'] ?? '/';
 
+// Teléfono: la pantalla web se muestra dentro del marco de la app móvil (mismas secciones content/extra_js)
+if (vista_movil()) {
+    $embebido    = true;
+    $activeTab   = 'mas';
+    $headerTitle = $page_title ?? 'Sistema';
+    include APPPATH . 'Views/layouts/movil.php';
+    return;
+}
+
 // Href del ítem de menú que mejor coincide con la URL actual (el más largo que calce),
 // para que rutas anidadas como "/ventas" y "/ventas/cotizaciones" no se marquen ambas
 // como activas a la vez — gana la más específica.

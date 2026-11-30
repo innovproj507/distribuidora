@@ -113,8 +113,40 @@ $enlace = function (string $href, string $emoji, string $bg, string $titulo, str
 <?php if (Auth::can('clientes.ver')) $enlace('/m/cobrar', '💳', 'var(--orange-light)', 'Cuentas por cobrar', 'Saldos de clientes, llamar y WhatsApp'); ?>
 <?php if (Auth::can('alertas.ver')) $enlace('/m/alertas', '🔔', 'var(--red-light)', 'Alertas de inventario', 'Stock mínimo, vencimientos y más'); ?>
 <?php if (!in_array(Auth::rol(), \App\Filters\SoloMovilFilter::ROLES, true)): ?>
-<?php if (Auth::can('reportes.ver')) $enlace('/reportes', '📊', 'var(--green-light)', 'Reportes', 'Versión web'); ?>
-<?php $enlace('/?web=1', '🖥️', 'var(--navy-light)', 'Versión web completa', 'Todo el sistema, optimizado para computadora'); ?>
+<?php
+// Todo el sistema: el mismo menú de la versión web, por grupos, adaptado al celular
+$grupos = []; $actual = null;
+foreach (\App\Libraries\ModuleManager::getMenu() as $it) {
+    if (($it['type'] ?? '') === 'section') { $actual = count($grupos); $grupos[] = ['label' => (string) ($it['label'] ?? ''), 'items' => []]; continue; }
+    if ($actual === null) { $actual = count($grupos); $grupos[] = ['label' => 'Principal', 'items' => []]; }
+    if (!empty($it['permission']) && !Auth::can($it['permission'])) continue;
+    if (!empty($it['superuser']) && !Auth::isSuperuser()) continue;
+    if (empty($it['href'])) continue;
+    $grupos[$actual]['items'][] = $it;
+}
+$grupos = array_values(array_filter($grupos, fn ($g) => $g['items']));
+?>
+<?php if ($grupos): ?>
+<h2 class="font-head text-base font-semibold mt-6 mb-3">Todo el sistema</h2>
+<div class="flex flex-col gap-3 mb-4">
+  <?php foreach ($grupos as $g): ?>
+  <details class="card !p-0 overflow-hidden" <?= count($grupos) === 1 ? 'open' : '' ?>>
+    <summary class="flex items-center justify-between px-4 py-3.5 font-semibold text-sm cursor-pointer" style="list-style:none">
+      <?= esc($g['label'] ?: 'Menú') ?> <span class="text-xs font-normal" style="color:var(--ink-soft)"><?= count($g['items']) ?> ›</span>
+    </summary>
+    <div class="border-t" style="border-color:var(--line)">
+      <?php foreach ($g['items'] as $it): ?>
+        <a href="<?= esc($it['href'], 'attr') ?>" class="flex items-center gap-3 px-4 py-3 text-sm border-b last:border-b-0" style="border-color:var(--line)">
+          <span class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style="background:var(--navy-light); color:var(--navy)"><i class="<?= esc($it['icon'] ?? 'fas fa-circle', 'attr') ?> text-sm"></i></span>
+          <?= esc($it['label'] ?? $it['href']) ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </details>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
+<?php $enlace('/?web=1', '🖥️', 'var(--navy-light)', 'Ver como computadora', 'Muestra la versión web de escritorio en este celular'); ?>
 <?php endif; ?>
 
 <form method="POST" action="/m/logout">

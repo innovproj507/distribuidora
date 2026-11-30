@@ -146,3 +146,11 @@ body{ font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
 .navbar .navico svg{ width:20px; height:20px; }
 .fab-center svg{ width:28px; height:28px; stroke-width:2.2; }
 .m-compacto .barra-acciones{ max-width:100%; }
+
+/* Pantallas de la versión web dibujadas dentro del marco móvil */
+.web-embebido main{ max-width:100%; }
+.web-embebido main table{ display:block; overflow-x:auto; white-space:nowrap; max-width:100%; font-size:12.5px; }
+.web-embebido main img{ max-width:100%; height:auto; }
+.web-embebido main .grid{ min-width:0; }
+.web-embebido main input, .web-embebido main select, .web-embebido main textarea{ font-size:16px; max-width:100%; }
+.web-embebido main .fixed.inset-0{ z-index:80; }

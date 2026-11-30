@@ -31,7 +31,7 @@ class MovilAutoFilter implements FilterInterface
 
         $destinoWeb = '/' . $ruta;
         if ($request->getGet('web') === '1') {
-            return redirect()->to($destinoWeb)->setCookie('vista_web', '1', 30 * 86400);
+            return redirect()->to($destinoWeb)->setCookie('vista_web', '1', 0);
         }
         if ($request->getGet('movil') === '1') {
             return redirect()->to($destinoWeb)->deleteCookie('vista_web');

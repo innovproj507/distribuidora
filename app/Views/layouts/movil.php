@@ -32,14 +32,19 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/movil/app.css?v=8">
+<link rel="stylesheet" href="/movil/app.css?v=9">
+<?= !empty($embebido) ? $this->renderSection('extra_css') : '' ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body class="pb-24">
+<body class="pb-24<?= !empty($embebido) ? ' web-embebido' : '' ?>">
 
 <header class="header-grad pt-6 <?= !empty($heroHeader) ? 'pb-14' : 'pb-6' ?> px-5 rounded-b-[30px] safe-top">
   <div class="flex items-center gap-3">
-    <a href="/m/mas" class="hdr-avatar"><img src="/assets/img/logo-simbolo.png?v=2" alt=""></a>
+    <?php if (!empty($embebido)): ?>
+      <button type="button" onclick="if (history.length > 1) history.back(); else location.href='/m/mas'" class="hdr-btn" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <?php else: ?>
+      <a href="/m/mas" class="hdr-avatar"><img src="/assets/img/logo-simbolo.png?v=2" alt=""></a>
+    <?php endif; ?>
     <a href="/m/mas" class="min-w-0 flex-1 block">
       <h1 class="font-head text-white text-lg font-bold truncate leading-tight"><?= esc($headerTitle) ?>
         <svg class="inline -mt-0.5" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></h1>
@@ -51,7 +56,7 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
   </div>
 </header>
 
-<main class="px-5 <?= !empty($heroHeader) ? '-mt-10' : '-mt-4' ?>">
+<main class="<?= !empty($embebido) ? 'px-3 pt-4 overflow-x-hidden' : 'px-5 ' . (!empty($heroHeader) ? '-mt-10' : '-mt-4') ?>">
   <?php foreach (['danger' => 'toast-error', 'warning' => 'toast-error', 'success' => 'toast-ok', 'info' => 'toast-ok'] as $tipo => $clase): ?>
     <?php foreach ($flash[$tipo] ?? [] as $mensaje): ?>
       <div class="rounded-xl p-3 mb-3 text-sm" style="<?= $clase === 'toast-error' ? 'background:var(--red-light); color:var(--red)' : 'background:var(--green-light); color:var(--green)' ?>"><?= esc($mensaje) ?></div>
@@ -106,6 +111,10 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 
 <div id="sheet-backdrop" class="sheet-backdrop" onclick="cerrarSheets()"></div>
 
+<?php if (!empty($embebido)): ?>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<?php endif; ?>
 <script src="/assets/js/dialogos.js?v=1"></script>
 <script src="/movil/app.js?v=4"></script>
 <script>
