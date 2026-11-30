@@ -22,7 +22,7 @@
                 <a href="/inventario/depositos/<?= $deposito->deposito_id ?>/editar" class="inline-flex items-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg text-sm font-semibold hover:bg-amber-600 transition shadow-sm shadow-amber-500/30">
                     <i class="fas fa-edit text-xs"></i> Editar Bodega
                 </a>
-                <form action="/inventario/depositos/<?= $deposito->deposito_id ?>/eliminar" method="POST" class="inline" onsubmit="return confirm('¿Estás seguro de eliminar esta bodega?')">
+                <form action="/inventario/depositos/<?= $deposito->deposito_id ?>/eliminar" method="POST" class="inline" onsubmit="return Dialogo.enviar(event, '¿Estás seguro de eliminar esta bodega?')">
                     <?= csrf_field() ?>
                     <button type="submit" class="w-9 h-9 rounded-lg bg-red-500 text-white hover:bg-red-600 transition flex items-center justify-center shadow-sm shadow-red-500/30">
                         <i class="fas fa-trash-alt text-xs"></i>

@@ -8,7 +8,7 @@
             <h2 class="text-2xl font-bold text-slate-800">Órdenes de Compra Sugeridas</h2>
             <p class="text-slate-500 text-sm">Generadas por punto de reorden y demanda histórica</p>
         </div>
-        <form method="POST" action="/compras/sugerencias/generar" onsubmit="return confirm('¿Regenerar sugerencias? Se eliminarán las pendientes actuales.')">
+        <form method="POST" action="/compras/sugerencias/generar" onsubmit="return Dialogo.enviar(event, '¿Regenerar sugerencias? Se eliminarán las pendientes actuales.')">
             <?= csrf_field() ?>
             <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-xl flex items-center gap-2">
                 <i class="fas fa-sync-alt"></i> Regenerar

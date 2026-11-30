@@ -203,7 +203,7 @@ function codigosBarras() {
         async generarTodos() {
             const ids = this.productos.filter(p => !p.codigo_barras || (this.conPres && p.unidades.some(u => !u.codigo_barras))).map(p => p.producto_id);
             if (!ids.length) { alert('Todos los productos de la lista ya tienen código.'); return; }
-            if (!confirm('¿Generar código interno a ' + ids.length + ' productos' + (this.conPres ? ' (y sus presentaciones)' : '') + ' que no tienen?\n\nÚsalo solo para lo que NO trae código del fabricante.')) return;
+            if (!await Dialogo.confirmar('¿Generar código interno a ' + ids.length + ' productos' + (this.conPres ? ' (y sus presentaciones)' : '') + ' que no tienen?\n\nÚsalo solo para lo que NO trae código del fabricante.')) return;
             this.ocupado = true;
             try {
                 const d = await this.post('/api/codigos/generar', { ids, presentaciones: this.conPres });

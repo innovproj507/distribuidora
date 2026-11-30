@@ -94,7 +94,7 @@
                 </div>
                 <?php elseif ($instalado): ?>
                 <form method="post" action="/apps/desinstalar"
-                      onsubmit="return confirm('¿Desinstalar el módulo <?= esc($label) ?>? Los datos NO se eliminarán, pero las funciones dejarán de estar disponibles.')">
+                      onsubmit="return Dialogo.enviar(event, '¿Desinstalar el módulo <?= esc($label) ?>? Los datos NO se eliminarán, pero las funciones dejarán de estar disponibles.')">
                     <?= csrf_field() ?>
                     <input type="hidden" name="module" value="<?= esc($name) ?>">
                     <button type="submit"

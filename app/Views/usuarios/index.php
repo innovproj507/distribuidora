@@ -147,7 +147,7 @@ foreach ($usuarios as $u) {
                             </a>
                             <?php if (!empty($u['totp_habilitado']) && $u['id'] != Auth::id()): ?>
                             <form method="POST" action="/auth/2fa/desactivar"
-                                  onsubmit="return confirm('¿Desactivar 2FA de este usuario?')">
+                                  onsubmit="return Dialogo.enviar(event, '¿Desactivar 2FA de este usuario?')">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
                                 <button type="submit" class="text-xs px-3 py-1 bg-amber-500 text-white hover:bg-amber-600 rounded-lg font-semibold">
@@ -171,12 +171,12 @@ foreach ($usuarios as $u) {
                                 <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
                                 <button type="submit"
                                         class="text-xs px-3 py-1 rounded-lg font-semibold text-white <?= $u['is_active'] ? 'bg-red-500 hover:bg-red-600' : 'bg-emerald-500 hover:bg-emerald-600' ?>"
-                                        onclick="return confirm('¿Confirmar cambio de estado?')">
+                                        onclick="return Dialogo.enviar(event, '¿Confirmar cambio de estado?')">
                                     <?= $u['is_active'] ? 'Desactivar' : 'Activar' ?>
                                 </button>
                             </form>
                             <form method="POST" action="/usuarios/<?= $u['id'] ?>/eliminar" class="inline"
-                                  onsubmit="return confirm('¿Eliminar usuario <?= esc($u['username']) ?>? Esta acción no se puede deshacer.')">
+                                  onsubmit="return Dialogo.enviar(event, '¿Eliminar usuario <?= esc($u['username']) ?>? Esta acción no se puede deshacer.')">
                                 <?= csrf_field() ?>
                                 <button type="submit" class="w-7 h-7 rounded-lg font-semibold bg-slate-400 text-white hover:bg-red-500 flex items-center justify-center">
                                     <i class="fas fa-trash text-xs"></i>

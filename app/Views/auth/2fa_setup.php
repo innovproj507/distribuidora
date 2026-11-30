@@ -77,7 +77,7 @@
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
         <h4 class="font-medium text-slate-700 mb-2 text-sm">Desactivar 2FA</h4>
         <form method="POST" action="/auth/2fa/desactivar"
-              onsubmit="return confirm('¿Seguro que deseas desactivar la verificación en dos pasos?')">
+              onsubmit="return Dialogo.enviar(event, '¿Seguro que deseas desactivar la verificación en dos pasos?')">
             <?= csrf_field() ?>
             <input type="hidden" name="user_id" value="<?= Auth::id() ?>">
             <button type="submit"

@@ -176,6 +176,10 @@ Unknown routes go to `Errores::noEncontrado` (Routing `$override404`): JSON 404 
 - Deletes are soft (`estado = inactivo`) for productos, clientes, proveedores, depósitos (depósito refused if it has stock); categorías are hard-deleted (products set to NULL).
 - Legacy API defects fixed: categorías used a nonexistent table, cotizaciones joined `customers`, compras/traslados used invalid columns/enums, several routes pointed to unimplemented methods, `usuarios/perfil` leaked the password hash and token, 2FA was bypassed.
 
+## Dialogs
+
+No native `alert/confirm/prompt`: `public/assets/js/dialogos.js` (loaded by layouts `app`, `movil`, POS and quote print) overrides `alert()` with a modal and adds `Dialogo.confirmar(msg, opts)` / `Dialogo.pedir(msg, valor)` (Promises: use `await`, the function must be `async`) and `Dialogo.enviar(event, msg)` for `onsubmit="return Dialogo.enviar(event, '¿Seguro?')"` / `onclick` on buttons. Messages with eliminar/anular/cancelar… get a red button automatically.
+
 ## Views
 
 Plain PHP, converted mechanically from the legacy engine:

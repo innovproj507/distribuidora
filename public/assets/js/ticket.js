@@ -361,11 +361,12 @@
   function ofrecerRawBT(e, datos) {
     dispositivo = null; caracteristica = null;
     const detalle = (e && e.message) ? e.message : String(e);
-    if (/Android/i.test(navigator.userAgent) &&
-        confirm('No se pudo imprimir por Bluetooth directo:\n' + detalle +
-                '\n\n¿Imprimir con la app Impresora Distribuidora? (usa la impresora emparejada en el Bluetooth del teléfono; si no la tienes, se abre la descarga)')) {
-      fijarModo('app');
-      enviarApp(datos);
+    if (/Android/i.test(navigator.userAgent) && window.Dialogo) {
+      Dialogo.confirmar('No se pudo imprimir por Bluetooth directo:\n' + detalle +
+                '\n\n¿Imprimir con la app Impresora Distribuidora? (usa la impresora emparejada en el Bluetooth del teléfono; si no la tienes, se abre la descarga)', {ok: 'Sí, imprimir', peligro: false}).then(function (si) {
+        if (si) { fijarModo('app'); enviarApp(datos); }
+        else avisar('No se pudo imprimir por Bluetooth: ' + detalle, 'error');
+      });
       return;
     }
     avisar('No se pudo imprimir por Bluetooth: ' + detalle, 'error');

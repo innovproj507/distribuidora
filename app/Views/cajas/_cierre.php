@@ -7,7 +7,7 @@ $esperado = $r['esperado'];
 $cajaId   = (int) $r['caja']['caja_id'];
 $etiqueta = fn (float $d) => $d >= 1 ? '$' . number_format($d, 0) : number_format($d * 100, 0) . '¢';
 ?>
-<form method="POST" action="/caja/cerrar" x-data="cierreCaja()" onsubmit="return confirm('¿Cerrar la caja? Después no se pueden registrar más ventas en ella.')"
+<form method="POST" action="/caja/cerrar" x-data="cierreCaja()" onsubmit="return Dialogo.enviar(event, '¿Cerrar la caja? Después no se pueden registrar más ventas en ella.')"
       class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
     <?= csrf_field() ?>
     <input type="hidden" name="caja_id" value="<?= $cajaId ?>">

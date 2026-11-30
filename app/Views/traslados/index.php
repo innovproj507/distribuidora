@@ -223,7 +223,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarTraslado(); });
 
     async function cancelarTraslado(id) {
-        var motivo = prompt('¿Cancelar el traslado #' + id + '? Lo enviado vuelve al stock del depósito de origen.\n\nMotivo (opcional):');
+        var motivo = await Dialogo.pedir('¿Cancelar el traslado #' + id + '? Lo enviado vuelve al stock del depósito de origen.\n\nMotivo (opcional):');
         if (motivo === null) return;
         try {
             var r = await fetch('/inventario/traslados/' + id + '/cancelar', {
@@ -256,7 +256,7 @@
     function trasladosList() {
         return {
             async recibirTraslado(id) {
-                if (!confirm('¿Confirmar recepción? El stock se actualizará en el depósito de destino.')) return;
+                if (!await Dialogo.confirmar('¿Confirmar recepción? El stock se actualizará en el depósito de destino.')) return;
                 try {
                     const response = await fetch(`/inventario/traslados/${id}/recibir`, {
                         method: 'POST',

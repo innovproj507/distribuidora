@@ -256,7 +256,7 @@ function contarCodigo(codigo) {
       busq.value = codigo; consulta = c; pintar();
       toast('El código ' + codigo + ' no está en este conteo.', 'error');
       <?php if (\App\Libraries\Auth::can('productos.crear')): ?>
-      if (confirm('¿Crear un producto nuevo con el código de barras ' + codigo + '?')) location.href = '/m/productos/nuevo?barras=' + encodeURIComponent(codigo);
+      Dialogo.confirmar('¿Crear un producto nuevo con el código de barras ' + codigo + '?', {ok: 'Crear'}).then(function (si) { if (si) location.href = '/m/productos/nuevo?barras=' + encodeURIComponent(codigo); });
       <?php endif; ?>
       return;
     }
@@ -289,7 +289,7 @@ async function abrirCierre() {
 }
 
 async function aplicar() {
-  if (!confirm('Se ajustará el inventario a lo contado. ¿Continuar?')) return;
+  if (!await Dialogo.confirmar('Se ajustará el inventario a lo contado. ¿Continuar?')) return;
   const b = document.getElementById('btn-aplicar'); b.disabled = true; b.textContent = 'Aplicando…';
   try {
     const r = await api('/m/api/conteo/' + CONTEO_ID + '/aplicar', { method: 'POST', body: {} });
@@ -299,7 +299,7 @@ async function aplicar() {
 }
 
 async function cancelar() {
-  if (!confirm('¿Cancelar este conteo? No se ajusta nada.')) return;
+  if (!await Dialogo.confirmar('¿Cancelar este conteo? No se ajusta nada.')) return;
   try { await api('/m/api/conteo/' + CONTEO_ID + '/cancelar', { method: 'POST', body: {} }); location.href = '/m/conteos'; }
   catch (e) { toast(e.message, 'error'); }
 }

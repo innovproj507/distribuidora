@@ -198,7 +198,7 @@ function abrirTerminar() {
   abrirSheet('sheet-terminar');
 }
 async function terminar() {
-  if (FOTOS === 0 && !confirm('No subiste la foto de la factura. ¿Terminar de todos modos?')) return;
+  if (FOTOS === 0 && !await Dialogo.confirmar('No subiste la foto de la factura. ¿Terminar de todos modos?')) return;
   const btn = document.getElementById('t-ok'); btn.disabled = true;
   try {
     const r = await post('/m/api/comprar/' + PEDIDO + '/terminar', {
@@ -206,7 +206,7 @@ async function terminar() {
       factura: document.getElementById('t-factura').value,
       faltantes: (document.querySelector('input[name="t-pasar"]:checked') || {}).value || 'pasar',
     });
-    alert('Listo: pedido ' + r.numero + ' comprado (' + r.comprados + ' productos).' + (r.nuevo ? '\nLo que faltó pasó al pedido ' + r.nuevo + '.' : ''));
+    await alert('Listo: pedido ' + r.numero + ' comprado (' + r.comprados + ' productos).' + (r.nuevo ? '\nLo que faltó pasó al pedido ' + r.nuevo + '.' : ''));
     location.href = '/m/comprar';
   } catch (e) { alert(e.message); btn.disabled = false; }
 }

@@ -110,7 +110,7 @@
                             <i class="fas fa-pen text-xs"></i>
                         </a>
                         <form action="/inventario/proveedores/<?= $prov['proveedor_id'] ?>/eliminar" method="POST"
-                            class="inline" onsubmit="return confirm('¿Eliminar el proveedor «<?= esc(addslashes($prov['nombre'])) ?>»?')">
+                            class="inline" onsubmit="return Dialogo.enviar(event, '¿Eliminar el proveedor «<?= esc(addslashes($prov['nombre'])) ?>»?')">
                             <?= csrf_field() ?>
                             <button type="submit" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center" title="Eliminar proveedor" aria-label="Eliminar proveedor">
                                 <i class="fas fa-trash text-xs"></i>

@@ -145,7 +145,7 @@
                         </a>
                         <?php if ((int)($dep['stock_total'] ?? 0) === 0): ?>
                         <form action="/inventario/depositos/<?= $dep['deposito_id'] ?>/eliminar" method="POST"
-                            class="inline" onsubmit="return confirm('¿Eliminar el depósito «<?= esc(addslashes($dep['nombre'])) ?>»?')">
+                            class="inline" onsubmit="return Dialogo.enviar(event, '¿Eliminar el depósito «<?= esc(addslashes($dep['nombre'])) ?>»?')">
                             <?= csrf_field() ?>
                             <button type="submit" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center" title="Eliminar depósito" aria-label="Eliminar depósito">
                                 <i class="fas fa-trash text-xs"></i>

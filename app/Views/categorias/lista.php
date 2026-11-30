@@ -169,7 +169,7 @@
                         </a>
                         <form action="/inventario/categorias/<?= $cat['categoria_id'] ?>/eliminar"
                             method="POST" class="inline"
-                            onsubmit="return confirm('¿Eliminar «<?= esc(addslashes($cat['nombre'])) ?>»?<?= ($totalProd > 0 || $totalSubs > 0) ? '\n\nTiene productos o subcategorías asociadas.' : '' ?>')">
+                            onsubmit="return Dialogo.enviar(event, '¿Eliminar «<?= esc(addslashes($cat['nombre'])) ?>»?<?= ($totalProd > 0 || $totalSubs > 0) ? '\n\nTiene productos o subcategorías asociadas.' : '' ?>')">
                             <?= csrf_field() ?>
                             <button type="submit"
                                 class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors <?= ($totalProd > 0 || $totalSubs > 0) ? 'bg-gray-100 text-gray-300 cursor-not-allowed' : 'bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white' ?>"

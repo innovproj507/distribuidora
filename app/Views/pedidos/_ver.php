@@ -119,9 +119,9 @@ $compraUrl = ($movil ? '/m/compras/' : '/compras/') . (int) $pedido['compra_id']
 <?php if ($puedeConfig): ?>
 <script>
 async function cambiarComprador() {
-  const contacto = prompt('Nombre de quien compra (ej. Danelio):', <?= json_encode((string) $destinatario['contacto'], JSON_UNESCAPED_UNICODE) ?>);
+  const contacto = await Dialogo.pedir('Nombre de quien compra (ej. Danelio):', <?= json_encode((string) $destinatario['contacto'], JSON_UNESCAPED_UNICODE) ?>);
   if (contacto === null) return;
-  const telefono = prompt('WhatsApp de quien compra (ej. 6589-8898):', <?= json_encode((string) $destinatario['telefono']) ?>);
+  const telefono = await Dialogo.pedir('WhatsApp de quien compra (ej. 6589-8898):', <?= json_encode((string) $destinatario['telefono']) ?>);
   if (telefono === null) return;
   try {
     const r = await fetch('<?= $movil ? '/m/api/pedidos/config' : '/pedidos/config' ?>', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>', 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}, body: JSON.stringify({contacto, telefono})});
@@ -135,7 +135,7 @@ async function cambiarComprador() {
 <?php if ($editable): ?>
 <script>
 async function quitarLinea(id) {
-  if (!confirm('¿Quitar este producto del pedido?')) return;
+  if (!await Dialogo.confirmar('¿Quitar este producto del pedido?')) return;
   try {
     const r = await fetch('<?= $api ?>/<?= (int) $pedido['compra_id'] ?>/linea/' + id + '/quitar', {method: 'POST', headers: {'X-CSRF-TOKEN': '<?= csrf_hash() ?>', 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}});
     const j = await r.json().catch(() => null);
@@ -148,7 +148,7 @@ async function quitarLinea(id) {
 <?php if ($puedeAnular): ?>
 <script>
 async function anularPedido() {
-  const motivo = prompt('¿Por qué se anula el pedido <?= esc($pedido['numero_factura'], 'js') ?>?', 'Se hizo por error');
+  const motivo = await Dialogo.pedir('¿Por qué se anula el pedido <?= esc($pedido['numero_factura'], 'js') ?>?', 'Se hizo por error');
   if (motivo === null) return;
   try {
     const r = await fetch('<?= $api ?>/<?= (int) $pedido['compra_id'] ?>/anular', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>', 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}, body: JSON.stringify({motivo})});

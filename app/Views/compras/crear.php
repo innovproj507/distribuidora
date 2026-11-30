@@ -548,8 +548,8 @@ function compraForm() {
             try { localStorage.removeItem(this.claveBorrador); } catch (e) {}
         },
 
-        descartarBorrador() {
-            if (!confirm('¿Descartar la compra recuperada? Se pierde lo que tenía.')) return;
+        async descartarBorrador() {
+            if (!await Dialogo.confirmar('¿Descartar la compra recuperada? Se pierde lo que tenía.')) return;
             this.borrarBorrador();
             this.guardando = true;
             window.location.reload();
@@ -829,13 +829,13 @@ function compraForm() {
             if (!this.compra.proveedor_id) return alert('Seleccione un proveedor');
             if (this.items.length === 0)   return alert('Agregue al menos un producto');
             const sospechosos = this.items.filter(i => this.pareceDelBulto(i)).map(i => '• ' + i.nombre + ': $' + i.precio_a + ' por ' + this.nombreBase(i));
-            if (sospechosos.length && !confirm('Estos precios por UNIDAD son tan altos como el costo de todo el ' + 'bulto/caja:\n\n' + sospechosos.join('\n')
+            if (sospechosos.length && !await Dialogo.confirmar('Estos precios por UNIDAD son tan altos como el costo de todo el ' + 'bulto/caja:\n\n' + sospechosos.join('\n')
                 + '\n\nSi es el precio del bulto, cancela y usa "Sí, pasarlo al bulto". ¿Guardar así de todos modos?')) return;
 
             const accion = this.compraId
                 ? (recibir ? 'guardar la orden y pasar a recibirla' : 'guardar los cambios de la orden')
                 : (recibir ? 'registrar esta entrada de inventario' : 'guardar como orden pendiente');
-            if (!confirm('¿Seguro que desea ' + accion + '?')) return;
+            if (!await Dialogo.confirmar('¿Seguro que desea ' + accion + '?')) return;
             if (this.enviando) return;
             this.enviando = true;
 

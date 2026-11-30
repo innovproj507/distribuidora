@@ -123,7 +123,7 @@
                         <td class="px-5 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold text-white no-underline <?= $color ?>"><?= ucfirst($s['estado']) ?></span></td>
                         <td class="px-5 py-3 text-right">
                             <?php if ($s['estado'] === 'pendiente' && (float) $s['abonado'] <= 0 && \App\Libraries\Auth::can('clientes.eliminar')): ?>
-                            <form action="/clientes/saldo-anterior/<?= (int) $s['saldo_id'] ?>/anular" method="POST" onsubmit="return confirm('¿Anular <?= esc($s['numero'], 'js') ?>? Se resta del saldo del cliente.')">
+                            <form action="/clientes/saldo-anterior/<?= (int) $s['saldo_id'] ?>/anular" method="POST" onsubmit="return Dialogo.enviar(event, '¿Anular <?= esc($s['numero'], 'js') ?>? Se resta del saldo del cliente.')">
                                 <?= csrf_field() ?>
                                 <button type="submit" class="text-xs text-red-500 hover:text-red-700 font-semibold">Anular</button>
                             </form>
@@ -276,7 +276,7 @@
         if (!estadoTexto) return;
         (navigator.clipboard ? navigator.clipboard.writeText(estadoTexto) : Promise.reject()).then(
             () => alert('Mensaje copiado. Pégalo en el chat del cliente.'),
-            () => prompt('Copia el mensaje:', estadoTexto)
+            () => Dialogo.pedir('Copia el mensaje:', estadoTexto)
         );
     }
 </script>

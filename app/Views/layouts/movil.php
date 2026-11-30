@@ -101,6 +101,7 @@ $inicial     = mb_strtoupper(mb_substr($auth['name'] ?? 'U', 0, 1, 'UTF-8'), 'UT
 
 <div id="sheet-backdrop" class="sheet-backdrop" onclick="cerrarSheets()"></div>
 
+<script src="/assets/js/dialogos.js?v=1"></script>
 <script src="/movil/app.js?v=4"></script>
 <script>
 // Seguro contra caché vieja: si llegó un app.js anterior (le falta desglose), actualiza el service worker y recarga una vez

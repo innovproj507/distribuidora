@@ -5,7 +5,7 @@
 <div class="bg-white rounded-2xl shadow-sm border border-gray-100">
     <div class="flex justify-between items-center p-6 border-b border-gray-100">
         <h2 class="text-lg font-semibold text-gray-800">Lotes de Inventario</h2>
-        <form method="POST" action="/inventario/lotes/marcar-vencidos" onsubmit="return confirm('¿Marcar todos los lotes vencidos como vencido?');">
+        <form method="POST" action="/inventario/lotes/marcar-vencidos" onsubmit="return Dialogo.enviar(event, '¿Marcar todos los lotes vencidos como vencido?');">
             <?= csrf_field() ?>
             <button type="submit" class="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
                 <i class="fas fa-skull-crossbones"></i> Marcar Vencidos

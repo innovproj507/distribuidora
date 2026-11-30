@@ -11,6 +11,7 @@
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="/assets/js/dialogos.js?v=1"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -204,7 +205,7 @@
                         <i class="fas fa-cash-register mr-2"></i><?= !empty($caja_actual) ? 'Caja #' . (int) $caja_actual['caja_id'] . ' abierta' : 'Caja cerrada' ?>
                     </a>
                     <?php endif; ?>
-                    <a href="/dashboard" onclick="return salirDelPos();" class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-all border border-slate-100" title="Salir del POS y volver al panel">
+                    <a href="/dashboard" onclick="return salirDelPos(event);" class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-all border border-slate-100" title="Salir del POS y volver al panel">
                         <i class="fas fa-sign-out-alt mr-2"></i>Salir del POS
                     </a>
                     <div class="flex items-center bg-slate-50 border border-slate-100 p-0.5 rounded-full pr-3 group hover:bg-white hover:shadow-sm transition-all cursor-pointer">
@@ -1332,9 +1333,9 @@
             renderPagos();
         }
 
-        function limpiarCarrito() {
+        async function limpiarCarrito() {
             if (carrito.length === 0) return;
-            if (confirm('¿Desea limpiar el carrito actual?')) {
+            if (await Dialogo.confirmar('¿Desea limpiar el carrito actual?')) {
                 carrito = [];
                 pagos = [{ forma_pago: 'EFECTIVO', monto: 0 }];
                 actualizarTabla();
@@ -1512,9 +1513,12 @@
         // Lector de códigos (pistola USB/Bluetooth): si escanean sin el cursor en un campo, igual agrega el producto
         if (window.LectorTeclado) LectorTeclado.escuchar(function (codigo) { agregarPorCodigo(codigo); });
 
-        function salirDelPos() {
+        function salirDelPos(ev) {
             if (carrito.length > 0) {
-                return confirm('Hay productos en el carrito. ¿Salir del POS y perder la venta actual?');
+                ev.preventDefault();
+                var url = ev.currentTarget.href;
+                Dialogo.confirmar('Hay productos en el carrito. ¿Salir del POS y perder la venta actual?', {ok: 'Salir'}).then(function (si) { if (si) location.href = url; });
+                return false;
             }
             return true;
         }
@@ -1621,7 +1625,7 @@
 
         async function cargarCotizacionAlCarrito(id, numero) {
             if (carrito.length > 0) {
-                if (!confirm('¿Reemplazar el carrito actual con la cotización ' + numero + '?')) return;
+                if (!await Dialogo.confirmar('¿Reemplazar el carrito actual con la cotización ' + numero + '?')) return;
             }
             try {
                 const r = await fetch('/ventas/cotizaciones/' + id + '/items-pos');

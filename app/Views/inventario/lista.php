@@ -268,7 +268,7 @@ function posCatFilter() {
                     <div class="flex justify-end gap-1.5">
                         <a href="/inventario/<?= $pId ?>" class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-500 hover:text-white transition-colors flex items-center justify-center" title="Ver producto" aria-label="Ver producto"><i class="fas fa-eye text-xs"></i></a>
                         <a href="/inventario/<?= $pId ?>/editar" class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-500 hover:text-white transition-colors flex items-center justify-center" title="Editar producto" aria-label="Editar producto"><i class="fas fa-pen text-xs"></i></a>
-                        <form method="post" action="/inventario/<?= $pId ?>/eliminar" class="inline" onsubmit="return confirm('¿Eliminar este producto?')">
+                        <form method="post" action="/inventario/<?= $pId ?>/eliminar" class="inline" onsubmit="return Dialogo.enviar(event, '¿Eliminar este producto?')">
                             <?= csrf_field() ?>
                             <button type="submit" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center" title="Eliminar producto" aria-label="Eliminar producto"><i class="fas fa-trash text-xs"></i></button>
                         </form>

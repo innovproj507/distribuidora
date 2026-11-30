@@ -96,6 +96,7 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
     <title><?= esc($page_title ?? 'Sistema POS') ?></title>
     <link rel="icon" type="image/png" href="/assets/img/favicon.png?v=2">
     <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png?v=2">
+    <script src="/assets/js/dialogos.js?v=1"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>

@@ -227,7 +227,7 @@ function trasladoForm() {
             if (!this.traslado.destino_id) return alert('Seleccione un depósito de destino');
             if (this.traslado.origen_id == this.traslado.destino_id) return alert('Origen y destino deben ser diferentes');
             if (this.items.length === 0) return alert('Agregue al menos un producto');
-            if (!confirm('¿Desea realizar el envío de mercancía?')) return;
+            if (!await Dialogo.confirmar('¿Desea realizar el envío de mercancía?', {ok: 'Sí, enviar'})) return;
             try {
                 const response = await fetch('/inventario/traslados/guardar', {
                     method: 'POST',

@@ -279,7 +279,7 @@ function abrirMovimiento(id) {
 function movTipoConfirmado(tipo, motivo) {
   if (tipo !== 'entrada' && tipo !== 'salida') { toast('Elige si es Entrada o Salida.', 'error'); return false; }
   if (tipo === 'entrada' && /da[ñn]|merma|consumo|vencid|uso local|perdid|robo|regal/i.test(motivo)) {
-    return confirm('Marcaste ENTRADA (suma al stock), pero el motivo «' + motivo.trim() + '» parece una salida.\n\n¿Seguro que es una entrada?');
+    return Dialogo.confirmar('Marcaste ENTRADA (suma al stock), pero el motivo «' + motivo.trim() + '» parece una salida.\n\n¿Seguro que es una entrada?');
   }
   return true;
 }
@@ -298,7 +298,7 @@ function elegirTipoMovimiento(tipo) {
 
 async function guardarMovimiento(ev) {
   ev.preventDefault();
-  if (!movTipoConfirmado(movTipo, document.getElementById('mov-motivo').value)) return false;
+  if (!(await movTipoConfirmado(movTipo, document.getElementById('mov-motivo').value))) return false;
   const boton = document.getElementById('mov-guardar');
   boton.disabled = true;
   try {

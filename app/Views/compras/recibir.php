@@ -80,7 +80,7 @@
             </a>
             <button type="submit"
                     class="px-6 py-2 bg-emerald-500 text-white rounded-lg text-sm font-bold hover:bg-emerald-600 transition shadow-sm shadow-emerald-500/30 flex items-center gap-2"
-                    onclick="return confirm('¿Confirmar recepción de los artículos indicados?')">
+                    onclick="return Dialogo.enviar(event, '¿Confirmar recepción de los artículos indicados?')">
                 <i class="fas fa-check mr-1"></i> Confirmar Recepción
             </button>
         </div>

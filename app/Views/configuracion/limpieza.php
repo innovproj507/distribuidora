@@ -132,9 +132,9 @@ function limpiezaPage() {
     return {
         palabra: '',
         ejecutando: false,
-        confirmar: function (e) {
+        confirmar: async function (e) {
             if (this.palabra !== 'LIMPIAR') return;
-            if (!confirm('¿Estás seguro? Esta acción no se puede deshacer.')) return;
+            if (!await Dialogo.confirmar('¿Estás seguro? Esta acción no se puede deshacer.')) return;
             this.ejecutando = true;
             e.target.submit();
         }

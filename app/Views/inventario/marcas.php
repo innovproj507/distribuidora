@@ -153,7 +153,7 @@
                         </button>
                         <?php if ($totalProd === 0): ?>
                         <form action="/inventario/marcas/<?= $m['marca_id'] ?>/eliminar" method="POST"
-                            onsubmit="return confirm('¿Eliminar la marca «<?= esc(addslashes($m['nombre'])) ?>»?')">
+                            onsubmit="return Dialogo.enviar(event, '¿Eliminar la marca «<?= esc(addslashes($m['nombre'])) ?>»?')">
                             <?= csrf_field() ?>
                             <button type="submit" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center" title="Eliminar marca" aria-label="Eliminar marca">
                                 <i class="fas fa-trash text-xs"></i>

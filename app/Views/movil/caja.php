@@ -56,7 +56,7 @@ $m = fn ($v) => '$' . number_format((float) $v, 2);
     <button class="w-full py-2.5 rounded-xl font-medium" style="background:var(--navy-light); color:var(--navy)">Registrar</button>
   </form>
 
-  <form method="POST" action="/caja/cerrar" class="card mb-6" onsubmit="return confirm('¿Cerrar la caja?')">
+  <form method="POST" action="/caja/cerrar" class="card mb-6" onsubmit="return Dialogo.enviar(event, '¿Cerrar la caja?')">
     <?= csrf_field() ?>
     <input type="hidden" name="volver" value="/m/caja">
     <input type="hidden" name="caja_id" value="<?= (int) $c['caja_id'] ?>">

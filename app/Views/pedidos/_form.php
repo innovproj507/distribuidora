@@ -331,8 +331,8 @@ const PF = (() => {
       pintar();
     },
     quitarNuevo(i) { nuevos.splice(i, 1); pintar(); },
-    limpiar(sinPreguntar) {
-      if (!sinPreguntar && (Object.keys(sel).length || nuevos.length) && !confirm('¿Borrar todo el pedido que estás armando?')) return;
+    async limpiar(sinPreguntar) {
+      if (!sinPreguntar && (Object.keys(sel).length || nuevos.length) && !await Dialogo.confirmar('¿Borrar todo el pedido que estás armando?')) return;
       sel = {}; nuevos = []; document.getElementById('pf-notas').value = '';
       document.getElementById('pf-borrador').classList.add('hidden');
       pintar();
@@ -342,7 +342,7 @@ const PF = (() => {
       const items = elegidos();
       if (!items.length) { toast('El pedido está vacío'); return; }
       const provs = unico() ? 1 : new Set(items.map(p => p.pvn || 'Sin proveedor')).size;
-      if (!confirm(EDITAR_ID ? `¿Guardar los cambios del pedido (${items.length} productos sin comprar)?` : `¿Guardar el pedido de ${items.length + nuevos.length} productos?\n\nSe crea ${provs === 1 ? 'un pedido' : provs + ' pedidos (uno por proveedor)'} y el comprador los verá para comprarlos.`)) return;
+      if (!await Dialogo.confirmar(EDITAR_ID ? `¿Guardar los cambios del pedido (${items.length} productos sin comprar)?` : `¿Guardar el pedido de ${items.length + nuevos.length} productos?\n\nSe crea ${provs === 1 ? 'un pedido' : provs + ' pedidos (uno por proveedor)'} y el comprador los verá para comprarlos.`)) return;
       guardando = true;
       const btn = document.getElementById('pf-guardar'); btn.disabled = true;
       try {

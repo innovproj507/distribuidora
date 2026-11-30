@@ -213,7 +213,7 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
         <h2 class="text-sm font-semibold text-gray-900">Sacar stock <span class="font-normal text-gray-400">(consumo, uso local, merma — no es venta, no toca la caja)</span></h2>
     </div>
     <form action="/inventario/<?= $id ?>/salida" method="POST" class="p-4 sm:p-6 grid sm:grid-cols-6 gap-4 items-end"
-          onsubmit="return confirmarSalidaStock(this)">
+          onsubmit="return confirmarSalidaStock(this, event)">
         <?= csrf_field() ?>
         <div>
             <label class="block text-xs font-semibold text-gray-500 mb-1">Depósito *</label>
@@ -256,7 +256,7 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
 </div>
 <script>
 // Confirma con el número exacto y lo que queda: 631 en vez de 63 de guineo pasó sin verse (2026-11-17)
-function confirmarSalidaStock(f) {
+function confirmarSalidaStock(f, ev) {
     const cant = parseFloat(f.cantidad.value) || 0;
     const uSel = f.unidad_id ? f.unidad_id.options[f.unidad_id.selectedIndex] : null;
     const factor = uSel ? (parseFloat(uSel.dataset.factor) || 1) : 1;
@@ -270,7 +270,7 @@ function confirmarSalidaStock(f) {
         + '\nde ' + <?= json_encode((string) ($producto->nombre ?? '')) ?> + ' en ' + dSel.text.trim() + '.'
         + '\n\nHay ' + fmt(hay) + ' → quedarán ' + fmt(hay - base) + ' ' + unidad + '.';
     if (hay > 0 && base > hay * 0.3) msg += '\n\n⚠ Es mucho (' + Math.round(base / hay * 100) + '% del stock). Revisa que el número esté bien.';
-    return confirm(msg + '\n\n¿Es correcto?');
+    return Dialogo.enviar(ev, msg + '\n\n¿Es correcto?', {ok: 'Sí, sacar', peligro: true});
 }
 </script>
 <?php endif; ?>

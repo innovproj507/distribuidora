@@ -263,7 +263,7 @@ $bc = match($venta['estado']) {
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
         <h3 class="text-lg font-bold text-gray-800 mb-1">Abonar / pagar factura <?= esc($venta['numero_factura']) ?></h3>
         <p class="text-sm text-gray-500 mb-4">Falta por pagar: <strong class="text-amber-700">$<?= number_format((float) ($falta_pagar ?? 0), 2) ?></strong>. Puedes abonar una parte; al llegar a $0 la factura queda <strong>pagada</strong>.</p>
-        <form id="form-pagar" method="POST" enctype="multipart/form-data" action="/ventas/venta/<?= (int) $venta['venta_id'] ?>/pagar" onsubmit="return confirmarAbono()">
+        <form id="form-pagar" method="POST" enctype="multipart/form-data" action="/ventas/venta/<?= (int) $venta['venta_id'] ?>/pagar" onsubmit="return confirmarAbono(event)">
             <?= csrf_field() ?>
             <div class="mb-3">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Monto</label>
@@ -644,13 +644,13 @@ $bc = match($venta['estado']) {
         if (f === 'EFECTIVO') document.getElementById('pagar-foto').value = '';
     }
     let abonoEnviado = false;
-    function confirmarAbono() {
+    function confirmarAbono(ev) {
         if (abonoEnviado) return false; // evita doble clic = doble recibo
         const m = parseFloat(document.getElementById('pagar-monto').value) || 0;
         const f = document.getElementById('pagar-forma');
-        if (!confirm('¿Registrar abono de $' + m.toFixed(2) + ' en ' + f.options[f.selectedIndex].text.replace(/^\S+\s/, '') + '?')) return false;
-        abonoEnviado = true;
-        return true;
+        const ok = Dialogo.enviar(ev, '¿Registrar abono de $' + m.toFixed(2) + ' en ' + f.options[f.selectedIndex].text.replace(/^\S+\s/, '') + '?', {ok: 'Registrar'});
+        if (ok) abonoEnviado = true;
+        return ok;
     }
 
     function abrirModalAnular(ventaId, numeroFactura) {

@@ -189,7 +189,7 @@ $cancelada = $est === 'cancelada';
 <!-- Anular una orden pendiente sin nada recibido -->
 <div id="modal-anular-compra" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <form method="POST" action="/compras/<?= (int) $compra['compra_id'] ?>/anular" class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6"
-          onsubmit="return confirm('¿Anular la compra <?= esc($compra['numero_factura'], 'js') ?>? No se puede deshacer.')">
+          onsubmit="return Dialogo.enviar(event, '¿Anular la compra <?= esc($compra['numero_factura'], 'js') ?>? No se puede deshacer.')">
         <?= csrf_field() ?>
         <h3 class="text-lg font-bold text-gray-800 mb-1">Anular compra <?= esc($compra['numero_factura']) ?></h3>
         <p class="text-sm text-gray-500 mb-4">Queda como <b>anulada</b> con el motivo. No entró nada al inventario, así que el stock no cambia.</p>

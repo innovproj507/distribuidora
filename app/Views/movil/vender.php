@@ -820,11 +820,11 @@ function guardarEnEspera(nombre) {
   escribirLocal(KEY_ESPERA, lista);
 }
 
-function ponerEnEspera() {
+async function ponerEnEspera() {
   if (!Object.keys(carrito).length) { toast('El carrito está vacío.', 'error'); return; }
   const c = clienteSeleccionado();
   const sugerido = c ? c.nombre : 'Cliente ' + (ventasEnEspera().length + 1);
-  const nombre = prompt('Nombre para reconocer esta venta:', sugerido);
+  const nombre = await Dialogo.pedir('Nombre para reconocer esta venta:', sugerido);
   if (nombre === null) return;
   guardarEnEspera(nombre.trim() || sugerido);
   vaciarCarrito();
@@ -854,8 +854,8 @@ async function retomarEspera(id) {
   abrirCarrito();
 }
 
-function borrarEspera(id) {
-  if (!confirm('¿Descartar esta venta en espera?')) return;
+async function borrarEspera(id) {
+  if (!await Dialogo.confirmar('¿Descartar esta venta en espera?')) return;
   escribirLocal(KEY_ESPERA, ventasEnEspera().filter(function (x) { return x.id !== id; }));
   pintarEspera();
 }
@@ -913,7 +913,7 @@ async function confirmarVenta() {
       if (recDig > t.total + 0.005) {
         pagos = [{ forma_pago: formaPago, monto: recDig }];
         vuelto = redondear(recDig - t.total);
-        if (!confirm('Recibido ' + dinero(recDig) + ' por ' + (formaPago === 'YAPPY' ? 'Yappy' : 'transferencia') + '. Vas a dar ' + dinero(vuelto) + ' de vuelto en EFECTIVO de la caja. ¿Continuar?')) return;
+        if (!await Dialogo.confirmar('Recibido ' + dinero(recDig) + ' por ' + (formaPago === 'YAPPY' ? 'Yappy' : 'transferencia') + '. Vas a dar ' + dinero(vuelto) + ' de vuelto en EFECTIVO de la caja. ¿Continuar?')) return;
       }
     }
   }

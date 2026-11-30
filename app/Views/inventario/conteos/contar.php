@@ -83,7 +83,7 @@
         <form method="POST" action="/inventario/conteos/<?= $conteo['conteo_id'] ?>/cancelar" class="inline">
             <?= csrf_field() ?>
             <button type="submit" class="px-4 py-2 text-sm text-red-500 hover:text-red-700 transition"
-                    onclick="return confirm('¿Cancelar este conteo?')">
+                    onclick="return Dialogo.enviar(event, '¿Cancelar este conteo?')">
                 <i class="fas fa-times mr-1"></i> Cancelar conteo
             </button>
         </form>

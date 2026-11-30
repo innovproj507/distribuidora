@@ -175,7 +175,7 @@
                     <?php if ($cliente->estado === 'eliminado'): ?>
                     <div class="flex items-center justify-center gap-1.5">
                         <form method="post" action="/clientes/<?= (int) $cliente->cliente_id ?>/restaurar" class="inline"
-                              onsubmit="return confirm('¿Restaurar a <?= esc($cliente->nombre, 'js') ?>? Volverá a aparecer en las listas.')">
+                              onsubmit="return Dialogo.enviar(event, '¿Restaurar a <?= esc($cliente->nombre, 'js') ?>? Volverá a aparecer en las listas.')">
                             <?= csrf_field() ?>
                             <button type="submit" title="Restaurar cliente (volver a mostrarlo)" aria-label="Restaurar cliente"
                                     class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-rotate-left text-xs"></i></button>
@@ -190,7 +190,7 @@
                         <a href="/ventas/nueva?cliente=<?= (int) $cliente->cliente_id ?>" title="Nueva venta a este cliente" aria-label="Nueva venta a este cliente"
                            class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-cart-shopping text-xs"></i></a>
                         <form method="post" action="/clientes/<?= (int) $cliente->cliente_id ?>/eliminar" class="inline"
-                              onsubmit="return confirm('¿Eliminar a <?= esc($cliente->nombre, 'js') ?>?')">
+                              onsubmit="return Dialogo.enviar(event, '¿Eliminar a <?= esc($cliente->nombre, 'js') ?>?')">
                             <?= csrf_field() ?>
                             <button type="submit" title="Eliminar cliente" aria-label="Eliminar cliente"
                                     class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center"><i class="fas fa-trash text-xs"></i></button>

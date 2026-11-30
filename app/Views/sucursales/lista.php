@@ -51,7 +51,7 @@ $actualId = (int) ($sucursal_actual['sucursal_id'] ?? 0);
             <div class="flex gap-1 shrink-0">
                 <a href="/sucursales/<?= (int) $s['sucursal_id'] ?>/editar" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-sky-50 hover:text-sky-500" title="Editar"><i class="fas fa-pen text-xs"></i></a>
                 <?php if ((int) $s['es_principal'] !== 1): ?>
-                <form method="POST" action="/sucursales/<?= (int) $s['sucursal_id'] ?>/estado" onsubmit="return confirm('<?= $activa ? '¿Desactivar esta sucursal? Nadie podrá vender en ella.' : '¿Activar esta sucursal?' ?>')">
+                <form method="POST" action="/sucursales/<?= (int) $s['sucursal_id'] ?>/estado" onsubmit="return Dialogo.enviar(event, '<?= $activa ? '¿Desactivar esta sucursal? Nadie podrá vender en ella.' : '¿Activar esta sucursal?' ?>')">
                     <?= csrf_field() ?>
                     <button class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-rose-50 hover:text-rose-500" title="<?= $activa ? 'Desactivar' : 'Activar' ?>">
                         <i class="fas <?= $activa ? 'fa-toggle-on' : 'fa-toggle-off' ?> text-sm"></i>

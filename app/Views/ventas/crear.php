@@ -564,7 +564,7 @@
                 n.error = '';
                 if (!n.nombre.trim()) { n.error = 'Escribe el nombre.'; return; }
                 const existe = this.clientes.find(c => this.normalizar(c.nombre) === this.normalizar(n.nombre.trim()));
-                if (existe && !confirm('Ya existe un cliente llamado "' + existe.nombre + '". ¿Crear otro igual?')) return;
+                if (existe && !await Dialogo.confirmar('Ya existe un cliente llamado "' + existe.nombre + '". ¿Crear otro igual?')) return;
                 n.guardando = true;
                 try {
                     const r = await fetch('/ventas/clientes/rapido', {
@@ -594,7 +594,7 @@
                 return { nivel: 'mal', texto: 'El límite de crédito no alcanza: disponible $' + disp.toFixed(2) + ', esta venta $' + total.toFixed(2) + '.', subirA: total > 0 ? necesita : 0 };
             },
             async subirLimite(monto) {
-                if (!confirm('¿Subir el límite de crédito de ' + this.clienteNombre + ' a $' + monto.toFixed(2) + '?')) return;
+                if (!await Dialogo.confirmar('¿Subir el límite de crédito de ' + this.clienteNombre + ' a $' + monto.toFixed(2) + '?')) return;
                 try {
                     const r = await fetch('/ventas/clientes/' + this.clienteId + '/limite', {
                         method: 'POST',
@@ -695,7 +695,7 @@
                 if (anterior) {
                     if (this.formaPago !== 'credito') { this.notify('Una venta de un día anterior solo puede ser a crédito.', 'error'); return; }
                     if (!this.clienteId) { this.notify('Elige el cliente del crédito.', 'error'); return; }
-                    if (!confirm('¿Registrar esta venta a crédito con fecha ' + this.fechaVenta.split('-').reverse().join('/') + '?')) return;
+                    if (!await Dialogo.confirmar('¿Registrar esta venta a crédito con fecha ' + this.fechaVenta.split('-').reverse().join('/') + '?')) return;
                 }
                 const conTarjeta = this.tipoDocumento === 'venta' && this.formaPago === 'tarjeta';
                 if (conTarjeta && !this.autorizacion) { this.notify('Escribe el nº de autorización del voucher de la tarjeta.', 'error'); return; }
