@@ -7,10 +7,7 @@ $estadoVenta = [
     'pendiente' => ['Crédito', 'var(--orange-light)', 'var(--orange)'],
     'anulada'   => ['Anulada', 'var(--red-light)',    'var(--red)'],
 ];
-$totalHoy = 0;
-foreach ($ventas as $v) {
-    if ($v['estado'] !== 'anulada' && date('Y-m-d', strtotime($v['fecha'])) === date('Y-m-d')) $totalHoy += (float) $v['total'];
-}
+$totalHoy = (float) ($totalHoy ?? 0);
 ?>
 <?php $this->section('content'); ?>
 

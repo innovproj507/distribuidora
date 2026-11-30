@@ -578,6 +578,8 @@ class MovilController extends BaseController
             'page_title'  => 'Ventas',
             'headerTitle' => 'Historial de ventas',
             'activeTab'   => 'mas',
+            // Total del día completo (la lista de abajo solo trae las últimas 60 ventas)
+            'totalHoy'    => (float) Db::value("SELECT COALESCE(SUM(total), 0) FROM ventas WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() AND estado <> 'anulada'", [$this->sucursalId()]),
             'ventas'      => Db::all(
                 "SELECT v.venta_id, v.numero_factura, v.total, v.estado, v.forma_pago, v.fecha, (v.comprobante IS NOT NULL) AS tiene_comprobante, c.nombre AS cliente_nombre
                  FROM ventas v LEFT JOIN clientes c ON v.cliente_id = c.cliente_id
