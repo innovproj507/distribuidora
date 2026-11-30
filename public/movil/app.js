@@ -182,6 +182,7 @@ function ListaProductos(opciones) {
   this.opciones = opciones;
   this.contenedor = document.getElementById(opciones.contenedor);
   this.productos = {};
+  this.orden = [];
   this.offset = 0;
   this.cargando = false;
   this.peticion = 0;
@@ -195,6 +196,7 @@ ListaProductos.prototype.cargar = async function (reiniciar) {
   if (reiniciar) {
     this.offset = 0;
     this.productos = {};
+    this.orden = [];
     this.contenedor.innerHTML = '<p class="text-sm text-center py-6" style="color:var(--ink-soft)">Cargando…</p>';
   }
 
@@ -211,6 +213,7 @@ ListaProductos.prototype.cargar = async function (reiniciar) {
     let html = '';
     data.productos.forEach(function (p) {
       yo.productos[p.producto_id] = p;
+      yo.orden.push(p.producto_id);
       html += yo.opciones.renderItem(p);
     });
 
@@ -239,6 +242,15 @@ ListaProductos.prototype.cargar = async function (reiniciar) {
   } finally {
     if (peticion === this.peticion) this.cargando = false;
   }
+};
+
+/** Vuelve a dibujar lo ya cargado (sin pedir nada al servidor), p. ej. tras cambiar algo del carrito. */
+ListaProductos.prototype.repintar = function () {
+  const yo = this;
+  if (!this.orden.length) return;
+  const mas = this.contenedor.querySelector('.btn-mas');
+  this.contenedor.innerHTML = this.orden.map(function (id) { return yo.opciones.renderItem(yo.productos[id]); }).join('');
+  if (mas) this.contenedor.appendChild(mas);
 };
 
 ListaProductos.prototype.get = function (id) {

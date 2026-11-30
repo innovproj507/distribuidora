@@ -36,9 +36,9 @@ $tarjeta = function (array $t, string $rumbo, bool $entrante) use ($estadoT, $pu
 ?>
 
 <?php if ($puedeEnviar && $destinos): ?>
-<button type="button" onclick="abrirNuevoEnvio()" class="btn-hero mb-4">
+<a href="/m/traslados/nuevo" class="btn-hero mb-4">
   <i class="fas fa-paper-plane"></i> Enviar mercancía
-</button>
+</a>
 <?php elseif ($puedeEnviar): ?>
 <p class="card text-sm mb-4" style="color:var(--ink-soft)">Para enviar mercancía primero crea la otra tienda (Más → Todo el sistema → Sucursales).</p>
 <?php endif; ?>
@@ -72,32 +72,6 @@ $tarjeta = function (array $t, string $rumbo, bool $entrante) use ($estadoT, $pu
   <?php foreach ($enviados as $t) $tarjeta($t, $t['destino_sucursal'], false); ?>
 </div>
 
-<!-- Sheet: nuevo envío -->
-<div id="sheet-envio" class="sheet" style="transform:translateY(110%); max-height:94vh">
-  <div class="sheet-handle"></div>
-  <div class="flex items-center justify-between mb-3">
-    <h2 class="font-head text-lg font-semibold">Nuevo envío</h2>
-    <button type="button" onclick="cerrarSheet('sheet-envio')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
-  </div>
-  <label class="field-label">Destino</label>
-  <select id="envio-destino" class="field-input mb-3" style="font-family:'Inter'">
-    <?php foreach ($destinos as $d): ?>
-      <option value="<?= (int) $d['deposito_id'] ?>"><?= esc($d['sucursal'] . ' · ' . $d['deposito']) ?></option>
-    <?php endforeach; ?>
-  </select>
-
-  <div id="envio-items" class="flex flex-col gap-2 mb-3"></div>
-
-  <label class="field-label">Agregar producto</label>
-  <input type="search" id="envio-buscar" class="field-input mb-2" style="font-family:'Inter'" placeholder="Buscar nombre o código" autocomplete="off">
-  <div id="envio-resultados" class="flex flex-col gap-2 mb-3" style="max-height:26vh; overflow-y:auto"></div>
-
-  <label class="field-label">Notas (opcional)</label>
-  <input id="envio-notas" class="field-input mb-3" style="font-family:'Inter'" placeholder="Ej: viaja en el bote de las 7am">
-  <p class="text-xs text-center mb-2" id="envio-resumen" style="color:var(--ink-soft)"></p>
-  <button type="button" id="btn-enviar" onclick="confirmarEnvio()" class="btn-primario">Enviar traslado</button>
-</div>
-
 <!-- Sheet: recibir / ver -->
 <div id="sheet-recibir" class="sheet" style="transform:translateY(110%); max-height:94vh">
   <div class="sheet-handle"></div>
@@ -117,26 +91,7 @@ $tarjeta = function (array $t, string $rumbo, bool $entrante) use ($estadoT, $pu
 
 <?php $this->section('extra_js'); ?>
 <script>
-const envio = {};          // producto_id → { p, cantidad }
 let trasladoActual = null;
-
-// ── Envío ────────────────────────────────────────────────────────────────────
-const lista = new ListaProductos({
-  contenedor: 'envio-resultados',
-  filtros: function () { return { q: document.getElementById('envio-buscar').value.trim() }; },
-  renderItem: function (p) {
-    return '<button type="button" onclick="agregarEnvio(' + p.producto_id + ')" class="card !p-3 flex items-center gap-3 text-left" style="' + (p.existencia > 0 ? '' : 'opacity:.45') + '">' +
-      '<div class="flex-1 min-w-0"><p class="text-sm truncate">' + esc(p.nombre) + '</p>' +
-      '<p class="text-xs" style="color:var(--ink-soft)">' + esc(p.codigo || '') + ' · hay ' + numero(p.existencia) + '</p></div>' +
-      '<span class="text-lg" style="color:var(--navy)">+</span></button>';
-  },
-});
-
-function abrirNuevoEnvio() {
-  abrirSheet('sheet-envio');
-  lista.cargar(true);
-  renderEnvio();
-}
 
 // Pestañas
 function verTab(tab) {
@@ -150,66 +105,6 @@ function verTab(tab) {
 }
 verTab((function () { try { return sessionStorage.getItem('traslados_tab') || '<?= $porRecibir ? 'recibir' : 'enviados' ?>'; } catch (e) { return 'recibir'; } })());
 
-function agregarEnvio(id) {
-  const p = lista.get(id) || (envio[id] && envio[id].p);
-  if (!p) return;
-  const actual = envio[id] ? envio[id].cantidad : 0;
-  if (actual + 1 > p.existencia) { toast('Solo hay ' + numero(p.existencia) + ' en existencia.', 'error'); return; }
-  envio[id] = { p: p, cantidad: actual + 1 };
-  renderEnvio();
-}
-
-function fijarCantidadEnvio(id, valor) {
-  const item = envio[id];
-  if (!item) return;
-  const n = parseFloat(valor);
-  if (!(n > 0)) { delete envio[id]; }
-  else if (n > item.p.existencia) { toast('Solo hay ' + numero(item.p.existencia) + ' en existencia.', 'error'); item.cantidad = item.p.existencia; }
-  else { item.cantidad = n; }
-  renderEnvio();
-}
-
-function pasoEnvio(id, delta) {
-  const item = envio[id];
-  if (!item) return;
-  fijarCantidadEnvio(id, Math.round((item.cantidad + delta) * 100) / 100);
-}
-
-function renderEnvio() {
-  const ids = Object.keys(envio);
-  document.getElementById('envio-items').innerHTML = ids.map(function (id) {
-    const it = envio[id];
-    return '<div class="card !p-3 flex items-center gap-3"><div class="flex-1 min-w-0"><p class="text-sm font-medium truncate">' + esc(it.p.nombre) + '</p>' +
-      '<p class="text-xs" style="color:var(--ink-soft)">Disponible ' + numero(it.p.existencia) + '</p></div>' +
-      '<div class="flex items-center gap-1.5">' +
-      '<button type="button" onclick="pasoEnvio(' + id + ', -1)" class="w-9 h-9 rounded-full text-lg font-bold" style="background:var(--navy-light); color:var(--navy)">−</button>' +
-      '<input type="number" inputmode="decimal" step="0.01" min="0" value="' + it.cantidad + '" onchange="fijarCantidadEnvio(' + id + ', this.value)" class="field-input !px-1" style="width:62px; text-align:center">' +
-      '<button type="button" onclick="pasoEnvio(' + id + ', 1)" class="w-9 h-9 rounded-full text-lg font-bold text-white" style="background:var(--navy)">+</button></div></div>';
-  }).join('');
-  const unidades = ids.reduce(function (s, id) { return s + envio[id].cantidad; }, 0);
-  document.getElementById('envio-resumen').textContent = ids.length ? ids.length + ' producto' + (ids.length === 1 ? '' : 's') + ' · ' + numero(unidades) + ' unidades' : '';
-}
-
-document.getElementById('envio-buscar').addEventListener('input', debounce(function () { lista.cargar(true); }, 300));
-
-async function confirmarEnvio() {
-  const ids = Object.keys(envio);
-  if (!ids.length) { toast('Agrega al menos un producto.', 'error'); return; }
-  const boton = document.getElementById('btn-enviar');
-  boton.disabled = true; boton.textContent = 'Enviando…';
-  try {
-    await api('/m/api/traslado', { method: 'POST', body: {
-      destino_id: parseInt(document.getElementById('envio-destino').value, 10),
-      notas: document.getElementById('envio-notas').value.trim(),
-      items: ids.map(function (id) { return { producto_id: parseInt(id, 10), cantidad: envio[id].cantidad }; }),
-    }});
-    toast('Traslado enviado.');
-    setTimeout(function () { location.reload(); }, 700);
-  } catch (e) {
-    toast(e.message, 'error');
-    boton.disabled = false; boton.textContent = 'Enviar traslado';
-  }
-}
 
 // ── Recepción / detalle ──────────────────────────────────────────────────────
 async function cargarTraslado(id, recibir) {

@@ -856,6 +856,22 @@ class MovilController extends BaseController
         ]);
     }
 
+    /** Nuevo envío a pantalla completa: elegir productos (como el carrito) y resumen. */
+    public function trasladoNuevo()
+    {
+        return $this->render('movil.traslado_nuevo', [
+            'page_title'  => 'Nuevo envío',
+            'headerTitle' => 'Nuevo envío',
+            'activeTab'   => 'mas',
+            'destinos'    => Db::all(
+                "SELECT d.deposito_id, d.nombre AS deposito, b.nombre AS sucursal
+                 FROM depositos d JOIN branches b ON d.sucursal_id = b.sucursal_id
+                 WHERE b.empresa_id = ? AND d.estado = 'activo' AND d.sucursal_id <> ? ORDER BY b.nombre, d.nombre",
+                [$this->empresaId(), $this->sucursalId()]
+            ),
+        ]);
+    }
+
     public function mas(): string
     {
         return $this->render('movil.mas', [

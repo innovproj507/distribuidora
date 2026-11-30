@@ -116,7 +116,7 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <?php endif; ?>
 <script src="/assets/js/dialogos.js?v=1"></script>
-<script src="/movil/app.js?v=4"></script>
+<script src="/movil/app.js?v=5"></script>
 <script>
 // Seguro contra caché vieja: si llegó un app.js anterior (le falta desglose), actualiza el service worker y recarga una vez
 (function () {

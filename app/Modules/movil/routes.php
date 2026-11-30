@@ -68,6 +68,7 @@ $routes->group('m', ['filter' => ['movilauth', 'sucursal']], static function ($r
     $routes->post('api/comprar/(:num)/factura', 'CompradorController::subirFactura/$1', ['filter' => 'permiso:compras.comprar']);
     $routes->get('api/compra/(:num)/factura/(:num)', 'CompradorController::verFactura/$1/$2', ['filter' => 'permiso:compras.ver,compras.comprar']);
     $routes->get('traslados', 'MovilController::traslados');
+    $routes->get('traslados/nuevo', 'MovilController::trasladoNuevo', ['filter' => 'permiso:traslados.crear']);
     $routes->get('api/traslado/(:num)', 'MovilApiController::traslado/$1');
     $routes->post('api/traslado', 'MovilApiController::enviarTraslado');
     $routes->post('api/traslado/(:num)/recibir', 'MovilApiController::recibirTraslado/$1');
