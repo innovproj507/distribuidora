@@ -141,6 +141,10 @@
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition shadow-sm shadow-emerald-500/30">
                             <i class="fas fa-check"></i> Confirmar
                         </button>
+                        <button type="button" onclick="cancelarTraslado(<?= (int) $t['traslado_id'] ?>)" title="Cancelar traslado (el stock vuelve al origen)" aria-label="Cancelar traslado"
+                            class="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center">
+                            <i class="fas fa-ban text-xs"></i>
+                        </button>
                         <?php endif; ?>
                     </div>
                 </td>
@@ -217,6 +221,20 @@
         } catch (e) { c.innerHTML = '<div class="py-16 text-center text-red-500">' + e.message + '</div>'; }
     }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarTraslado(); });
+
+    async function cancelarTraslado(id) {
+        var motivo = prompt('¿Cancelar el traslado #' + id + '? Lo enviado vuelve al stock del depósito de origen.\n\nMotivo (opcional):');
+        if (motivo === null) return;
+        try {
+            var r = await fetch('/inventario/traslados/' + id + '/cancelar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
+                body: JSON.stringify({ motivo: motivo })
+            });
+            var res = await r.json();
+            if (res.success) window.location.reload(); else alert('Error: ' + (res.error || 'No se pudo cancelar'));
+        } catch (e) { alert('Ocurrió un error al cancelar el traslado'); }
+    }
 
     /* ── Debounce de búsqueda ── */
     var searchTimeout;

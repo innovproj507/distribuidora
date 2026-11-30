@@ -76,6 +76,9 @@ $td     = 'px-3 py-2.5 border border-gray-200';
 </div>
 
 <div class="flex flex-wrap items-center justify-end gap-2 px-7 py-4 border-t border-gray-100 bg-gray-50/70 rounded-b-2xl">
+    <?php if ($t['estado'] === 'en_transito'): ?>
+    <button type="button" onclick="cancelarTraslado(<?= (int) $t['traslado_id'] ?>)" class="inline-flex items-center gap-1.5 px-4 py-2 bg-red-50 border border-red-200 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-500 hover:text-white mr-auto"><i class="fas fa-ban"></i> Cancelar traslado</button>
+    <?php endif; ?>
     <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"><i class="fas fa-print"></i> Imprimir</button>
     <button type="button" onclick="cerrarTraslado()" class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-white">Cerrar</button>
 </div>

@@ -136,6 +136,23 @@ class TrasladoController extends BaseController
         return $this->json(['success' => true, 'traslado_id' => $trasladoId]);
     }
 
+    /** POST {motivo} — cancela un traslado en tránsito y devuelve el stock al origen. */
+    public function cancelar(int $id)
+    {
+        $motivo = trim((string) ($this->jsonInput()['motivo'] ?? $this->request->getPost('motivo') ?? ''));
+        try {
+            Db::begin();
+            TrasladoService::cancelar($id, ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()], $motivo);
+            Db::commit();
+        } catch (\Throwable $e) {
+            Db::rollback();
+            return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo cancelar el traslado.'], 422);
+        }
+
+        AuditService::log('inventario.traslado', "Traslado #{$id} cancelado" . ($motivo !== '' ? ": {$motivo}" : ''), $id, 'traslado', [], $this->empresaId());
+        return $this->json(['success' => true]);
+    }
+
     /** POST — recibe en el destino lo que salió del origen. */
     public function recibir(int $id)
     {

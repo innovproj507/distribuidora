@@ -68,6 +68,31 @@ final class TrasladoService
         return $trasladoId;
     }
 
+    /** Cancela un traslado en tránsito: lo enviado vuelve al stock del depósito de origen. */
+    public static function cancelar(int $trasladoId, array $ctx, string $motivo = ''): void
+    {
+        $traslado = Db::row(
+            "SELECT t.* FROM traslados t
+             JOIN depositos do ON t.deposito_origen_id = do.deposito_id
+             JOIN depositos dd ON t.deposito_destino_id = dd.deposito_id
+             WHERE t.traslado_id = ? AND (do.sucursal_id = ? OR dd.sucursal_id = ?) FOR UPDATE",
+            [$trasladoId, $ctx['sucursal_id'], $ctx['sucursal_id']]
+        );
+        if (!$traslado || $traslado['estado'] !== 'en_transito') {
+            throw new \RuntimeException('Solo se puede cancelar un traslado que está en tránsito.');
+        }
+
+        $notas = trim((string) $traslado['notas']);
+        $nota  = 'CANCELADO ' . date('d/m/Y H:i') . ' por ' . (Auth::user()['username'] ?? 'usuario') . ($motivo !== '' ? ': ' . $motivo : '');
+        Db::update('traslados', ['estado' => 'cancelado', 'notas' => trim($notas . "\n" . $nota)], ['traslado_id' => $trasladoId]);
+
+        foreach (Db::all("SELECT * FROM traslados_detalle WHERE traslado_id = ?", [$trasladoId]) as $d) {
+            $inventarioId = InventarioService::inventarioId((int) $d['producto_id'], (int) $traslado['deposito_origen_id']);
+            if (!$inventarioId || (float) $d['cantidad'] <= 0) continue;
+            InventarioService::registrar($inventarioId, 'entrada', (float) $d['cantidad'], $trasladoId, 'traslados', "Traslado #{$trasladoId} cancelado (vuelve al origen)");
+        }
+    }
+
     /**
      * Recibe en el destino un traslado en tránsito de la sucursal (como origen o destino).
      *
