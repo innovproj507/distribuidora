@@ -85,23 +85,35 @@ $sube = $dif >= 0;
 <h2 class="font-head text-base font-semibold mb-3 mt-5">Todo lo que puedes hacer</h2>
 <div class="grid grid-cols-3 gap-3 mb-5">
   <?php
-  $accesos = [
-    ['productos.ver|inventario.ver', '/m/inventario', '🧰', 'var(--lime-light)',   'Productos'],
-    ['compras.ver',                  '/m/compras',    '📥', 'var(--teal-light)',   'Compras'],
-    ['clientes.ver',                 '/m/clientes',   '👤', 'var(--amber-light)',  'Clientes'],
-    ['clientes.ver',                 '/m/cobrar',     '💵', 'var(--orange-light)', 'Por cobrar'],
-    ['ventas.ver',                   '/m/ventas',     '🧾', 'var(--purple-light)', 'Historial'],
-    ['caja.usar',                    '/m/caja',       '🗄️', 'var(--navy-light)',   'Mi caja'],
-    ['pedidos.crear',                '/m/pedidos',    '📝', 'var(--green-light)',  'Pedidos'],
-    ['conteos.crear',                '/m/conteos',    '📋', 'var(--navy-light)',   'Conteos'],
-    ['traslados.ver',                '/m/traslados',  '🚚', 'var(--lime-light)',   'Traslados'],
+  // Iconos de línea (mismo trazo en todos), en círculo verde claro
+  $ic = [
+    'box'   => '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+    'inbox' => '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l3.5-7z"/>',
+    'user'  => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    'cash'  => '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2-3-2s-3 .8-3 2 1.3 1.8 3 2 3 .8 3 2-1.3 2-3 2-3-.7-3-2"/>',
+    'file'  => '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M14 3v6h6M8 13h8M8 17h8"/>',
+    'wallet'=> '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
+    'clip'  => '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+    'check' => '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    'truck' => '<path d="M1 6h13v10H1zM14 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   ];
-  foreach ($accesos as [$perm, $url, $emoji, $fondo, $texto]):
+  $accesos = [
+    ['productos.ver|inventario.ver', '/m/inventario', 'box',    'Productos'],
+    ['compras.ver',                  '/m/compras',    'inbox',  'Compras'],
+    ['clientes.ver',                 '/m/clientes',   'user',   'Clientes'],
+    ['clientes.ver',                 '/m/cobrar',     'cash',   'Por cobrar'],
+    ['ventas.ver',                   '/m/ventas',     'file',   'Historial'],
+    ['caja.usar',                    '/m/caja',       'wallet', 'Mi caja'],
+    ['pedidos.crear',                '/m/pedidos',    'clip',   'Pedidos'],
+    ['conteos.crear',                '/m/conteos',    'check',  'Conteos'],
+    ['traslados.ver',                '/m/traslados',  'truck',  'Traslados'],
+  ];
+  foreach ($accesos as [$perm, $url, $icono, $texto]):
       $ok = false;
       foreach (explode('|', $perm) as $pp) { if (Auth::can($pp)) { $ok = true; break; } }
       if (!$ok) continue; ?>
     <a href="<?= $url ?>" class="tile">
-      <span class="tile-ico" style="background:<?= $fondo ?>"><?= $emoji ?></span>
+      <span class="tile-ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><?= $ic[$icono] ?></svg></span>
       <span class="t"><?= $texto ?></span>
     </a>
   <?php endforeach; ?>
