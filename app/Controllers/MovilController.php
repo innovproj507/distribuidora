@@ -86,11 +86,21 @@ class MovilController extends BaseController
             'page_title'  => 'Inicio',
             'headerTitle' => $this->session->get('empresa_actual')['nombre_comercial'] ?? 'Inicio',
             'activeTab'   => 'inicio',
+            'heroHeader'  => true,
             'ventasHoy'   => Db::row(
                 "SELECT COUNT(*) AS cantidad, COALESCE(SUM(total), 0) AS total
                  FROM ventas WHERE DATE(fecha) = CURDATE() AND estado != 'anulada' AND sucursal_id = ?",
                 [$sucursalId]
             ),
+            'ventasAyer' => (float) Db::value(
+                "SELECT COALESCE(SUM(total), 0) FROM ventas
+                 WHERE DATE(fecha) = DATE_SUB(CURDATE(), INTERVAL 1 DAY) AND estado != 'anulada' AND sucursal_id = ?",
+                [$sucursalId]
+            ),
+            'porCobrar' => Auth::can('clientes.ver') ? (float) Db::value(
+                "SELECT COALESCE(SUM(saldo_pendiente), 0) FROM clientes WHERE empresa_id = ? AND estado = 'activo' AND saldo_pendiente > 0",
+                [$this->empresaId()]
+            ) : 0.0,
             'ventasMes' => (float) Db::value(
                 "SELECT COALESCE(SUM(total), 0) FROM ventas
                  WHERE fecha >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND estado != 'anulada' AND sucursal_id = ?",
@@ -164,6 +174,14 @@ class MovilController extends BaseController
                  GROUP BY c.categoria_id, c.nombre
                  ORDER BY c.nombre",
                 [$this->empresaId()]
+            ),
+            'resumen'       => Db::row(
+                "SELECT COUNT(*) AS total,
+                        COALESCE(SUM(GREATEST(COALESCE(i.existencia, 0), 0) * COALESCE(i.costo_promedio, 0)), 0) AS costo
+                 FROM productos p
+                 LEFT JOIN inventario i ON i.producto_id = p.producto_id AND i.deposito_id = ?
+                 WHERE p.estado = 'activo' AND p.empresa_id = ?",
+                [$this->depositoId(), $this->empresaId()]
             ),
             'soloStockBajo' => $this->request->getGet('stock_bajo') !== null,
             'porVencer'     => $this->request->getGet('por_vencer') !== null,

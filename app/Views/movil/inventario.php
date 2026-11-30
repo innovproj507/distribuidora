@@ -4,14 +4,46 @@ $this->extend('layouts/movil');
 ?>
 <?php $this->section('content'); ?>
 
-<div class="mb-1 flex items-center gap-2 bg-white rounded-xl border px-3 py-2" style="border-color:var(--line)">
+<div class="grid grid-cols-2 gap-3 mb-4">
+  <div class="card !p-4">
+    <p class="font-head text-sm font-semibold">Total de referencias</p>
+    <p class="font-mono text-2xl font-semibold mt-2" style="color:var(--navy)"><?= (int) $resumen['total'] ?></p>
+  </div>
+  <?php if (ver_costos()): ?>
+  <div class="card !p-4">
+    <p class="font-head text-sm font-semibold">Costo total</p>
+    <p class="font-mono text-2xl font-semibold mt-2" style="color:var(--navy)"><?= '$' . number_format((float) $resumen['costo'], 2) ?></p>
+  </div>
+  <?php else: ?>
+  <a href="/m/inventario?stock_bajo=1" class="card !p-4 block">
+    <p class="font-head text-sm font-semibold">Stock bajo</p>
+    <p class="text-sm mt-2 font-medium" style="color:var(--orange)">Ver productos →</p>
+  </a>
+  <?php endif; ?>
+</div>
+
+<div class="mb-1 flex items-center gap-2 bg-white rounded-2xl border px-3 py-2.5" style="border-color:var(--line)">
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7794" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
   <input type="search" id="input-busqueda" class="flex-1 text-sm outline-none bg-transparent" placeholder="Buscar producto o código" autocomplete="off">
   <button type="button" onclick="Escaner.abrir(function (c) { const b = document.getElementById('input-busqueda'); b.value = c; lista.cargar(true); })" class="flex-shrink-0 w-9 h-9 rounded-lg text-base" style="background:var(--navy-light)" title="Escanear código de barras">📷</button>
 </div>
 
-<?php if (!empty($puedeCrear)): ?>
-<a href="/m/productos/nuevo" class="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-medium text-white" style="background:var(--navy)">＋ Nuevo producto</a>
+<?php
+$acciones = [];
+if (!empty($puedeCrear)) $acciones[] = ['/m/productos/nuevo', '➕', 'Crear producto'];
+if (\App\Libraries\Auth::can('conteos.crear')) $acciones[] = ['/m/conteos', '📋', 'Nuevo conteo'];
+if (\App\Libraries\Auth::can('compras.ver')) $acciones[] = ['/m/compras', '📥', 'Registrar compras'];
+if (\App\Libraries\Auth::can('productos.editar')) $acciones[] = ['/m/codigos', '🏷️', 'Códigos de barras'];
+?>
+<?php if ($acciones): ?>
+<div id="fab-menu" class="fab-menu">
+  <?php foreach ($acciones as [$url, $emoji, $texto]): ?>
+    <a href="<?= $url ?>"><span class="fi"><?= $emoji ?></span><?= $texto ?></a>
+  <?php endforeach; ?>
+</div>
+<button type="button" id="fab" class="fab" aria-label="Acciones" onclick="document.getElementById('fab-menu').classList.toggle('visible'); this.classList.toggle('abierto')">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+</button>
 <?php endif; ?>
 
 <div class="flex gap-2 overflow-x-auto py-3">
@@ -95,6 +127,7 @@ $this->extend('layouts/movil');
 <script src="/assets/js/escaner.js?v=1"></script>
 <script src="/assets/js/lector-teclado.js?v=2"></script>
 <script>
+if (location.search.indexOf('buscar=1') >= 0) setTimeout(function () { var q = document.getElementById('input-busqueda'); if (q) q.focus(); }, 200);
 const PUEDE_AJUSTAR = <?= json_encode($puedeAjustar) ?>;
 const PUEDE_EDITAR  = <?= json_encode($puedeEditar) ?>;
 

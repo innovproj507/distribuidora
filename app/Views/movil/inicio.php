@@ -20,63 +20,91 @@ $estadoVenta = [
 ?>
 <?php $this->section('content'); ?>
 
+<?php
+$hoy  = (float) $ventasHoy['total'];
+$dif  = $ventasAyer > 0 ? (($hoy - $ventasAyer) / $ventasAyer) * 100 : ($hoy > 0 ? 100 : 0);
+$sube = $dif >= 0;
+?>
+<!-- Resumen del día, montado sobre el encabezado -->
+<div class="hero mb-5">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <p class="font-head text-base font-semibold">Tu negocio hoy</p>
+      <p class="font-mono text-3xl font-semibold mt-1"><?= '$' . number_format($hoy, 2) ?></p>
+      <p class="text-xs mt-0.5" style="color:var(--ink-soft)">Ventas hoy · <?= (int) $ventasHoy['cantidad'] ?> venta<?= (int) $ventasHoy['cantidad'] === 1 ? '' : 's' ?></p>
+    </div>
+    <div class="text-right flex-shrink-0">
+      <p class="text-[11px]" style="color:var(--ink-soft)">vs ayer</p>
+      <span class="pill <?= $sube ? 'pill-up' : 'pill-down' ?>"><?= $sube ? '↑' : '↓' ?> <?= number_format(abs($dif), 1) ?>%</span>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t" style="border-color:var(--line)">
+    <div>
+      <p class="font-mono text-lg font-semibold" style="color:var(--navy)"><?= '$' . number_format($ventasMes, 2) ?></p>
+      <p class="text-xs" style="color:var(--ink-soft)">Ventas de <?= ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][(int) date('n') - 1] ?></p>
+    </div>
+    <?php if (Auth::can('clientes.ver')): ?>
+    <a href="/m/cobrar" class="block text-right">
+      <p class="font-mono text-lg font-semibold" style="color:var(--orange)"><?= '$' . number_format($porCobrar, 2) ?></p>
+      <p class="text-xs" style="color:var(--ink-soft)">Por cobrar →</p>
+    </a>
+    <?php endif; ?>
+  </div>
+  <?php if (Auth::can('pos.usar')): ?>
+  <a href="/m/vender" class="btn-hero mt-4">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.5 3h2l2.4 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 8H6"/></svg>
+    Registrar venta
+  </a>
+  <?php endif; ?>
+</div>
+
 <?php if (!empty($trasladosPorRecibir)): ?>
-<a href="/m/traslados" class="card block mb-4" style="border:2px solid var(--navy)">
+<a href="/m/traslados" class="card block mb-3" style="border:2px solid var(--navy)">
   <div class="flex items-center justify-between gap-3">
     <div>
-      <p class="font-head text-base font-semibold leading-snug">
-        <?= $trasladosPorRecibir ?> traslado<?= $trasladosPorRecibir === 1 ? '' : 's' ?> por recibir
-      </p>
-      <p class="text-xs mt-2 font-medium" style="color:var(--navy)">Contar y recibir la mercancía →</p>
+      <p class="font-head text-base font-semibold leading-snug"><?= $trasladosPorRecibir ?> traslado<?= $trasladosPorRecibir === 1 ? '' : 's' ?> por recibir</p>
+      <p class="text-xs mt-1 font-medium" style="color:var(--navy)">Contar y recibir la mercancía →</p>
     </div>
-    <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0" style="background:var(--navy-light)">🚤</div>
+    <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0" style="background:var(--navy-light)">🚤</div>
   </div>
 </a>
 <?php endif; ?>
 
 <?php if ($porReabastecer > 0 && (Auth::can('productos.ver') || Auth::can('inventario.ver'))): ?>
-<a href="/m/inventario?stock_bajo=1" class="card block mb-4">
+<a href="/m/inventario?stock_bajo=1" class="card block mb-3">
   <div class="flex items-center justify-between gap-3">
     <div>
-      <p class="font-head text-base font-semibold leading-snug">
-        <?= $porReabastecer ?> producto<?= $porReabastecer === 1 ? '' : 's' ?><br>necesita<?= $porReabastecer === 1 ? '' : 'n' ?> reabasto
-      </p>
-      <p class="text-xs mt-2 font-medium" style="color:var(--navy)">Revisar stock bajo →</p>
+      <p class="font-head text-base font-semibold leading-snug"><?= $porReabastecer ?> producto<?= $porReabastecer === 1 ? '' : 's' ?> necesita<?= $porReabastecer === 1 ? '' : 'n' ?> reabasto</p>
+      <p class="text-xs mt-1 font-medium" style="color:var(--navy)">Revisar stock bajo →</p>
     </div>
-    <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0" style="background:var(--orange-light)">📦</div>
+    <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0" style="background:var(--orange-light)">📦</div>
   </div>
 </a>
 <?php endif; ?>
 
-<?php if (Auth::can('pos.usar')): ?>
-<a href="/m/vender" class="stat-card stat-teal block mb-4">
-  <div class="flex items-center justify-between">
-    <div>
-      <p class="font-head text-lg font-semibold">Nueva venta</p>
-      <p class="text-xs text-white/80 mt-1">Buscar producto y cobrar</p>
-    </div>
-    <div class="w-12 h-12 rounded-full bg-white/15 flex items-center justify-center text-2xl">🛒</div>
-  </div>
-</a>
-<?php endif; ?>
-
-<div class="grid grid-cols-2 gap-3 mb-4">
-  <div class="stat-card stat-navy">
-    <div class="flex items-center justify-between mb-4">
-      <span class="text-xs text-white/80">Ventas de hoy</span>
-      <span class="text-lg">💵</span>
-    </div>
-    <p class="font-mono text-xl font-semibold"><?= '$' . number_format((float) $ventasHoy['total'], 2) ?></p>
-    <p class="text-[11px] text-white/70 mt-1"><?= (int) $ventasHoy['cantidad'] ?> venta<?= (int) $ventasHoy['cantidad'] === 1 ? '' : 's' ?></p>
-  </div>
-  <div class="stat-card stat-amber">
-    <div class="flex items-center justify-between mb-4">
-      <span class="text-xs text-white/80">Ventas del mes</span>
-      <span class="text-lg">📈</span>
-    </div>
-    <p class="font-mono text-xl font-semibold"><?= '$' . number_format($ventasMes, 2) ?></p>
-    <p class="text-[11px] text-white/70 mt-1"><?= ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][(int) date('n') - 1] ?></p>
-  </div>
+<h2 class="font-head text-base font-semibold mb-3 mt-5">Todo lo que puedes hacer</h2>
+<div class="grid grid-cols-3 gap-3 mb-5">
+  <?php
+  $accesos = [
+    ['productos.ver|inventario.ver', '/m/inventario', '🧰', 'var(--lime-light)',   'Productos'],
+    ['compras.ver',                  '/m/compras',    '📥', 'var(--teal-light)',   'Compras'],
+    ['clientes.ver',                 '/m/clientes',   '👤', 'var(--amber-light)',  'Clientes'],
+    ['clientes.ver',                 '/m/cobrar',     '💵', 'var(--orange-light)', 'Por cobrar'],
+    ['ventas.ver',                   '/m/ventas',     '🧾', 'var(--purple-light)', 'Historial'],
+    ['caja.usar',                    '/m/caja',       '🗄️', 'var(--navy-light)',   'Mi caja'],
+    ['pedidos.crear',                '/m/pedidos',    '📝', 'var(--green-light)',  'Pedidos'],
+    ['conteos.crear',                '/m/conteos',    '📋', 'var(--navy-light)',   'Conteos'],
+    ['traslados.ver',                '/m/traslados',  '🚚', 'var(--lime-light)',   'Traslados'],
+  ];
+  foreach ($accesos as [$perm, $url, $emoji, $fondo, $texto]):
+      $ok = false;
+      foreach (explode('|', $perm) as $pp) { if (Auth::can($pp)) { $ok = true; break; } }
+      if (!$ok) continue; ?>
+    <a href="<?= $url ?>" class="tile">
+      <span class="tile-ico" style="background:<?= $fondo ?>"><?= $emoji ?></span>
+      <span class="t"><?= $texto ?></span>
+    </a>
+  <?php endforeach; ?>
 </div>
 
 <div class="card flex items-center gap-4 mb-6">
@@ -87,18 +115,9 @@ $estadoVenta = [
     </div>
   </div>
   <div class="flex-1 flex flex-col gap-1.5 text-xs">
-    <div class="flex items-center justify-between">
-      <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--green)"></span>Stock ok</span>
-      <span class="font-mono font-medium"><?= $salud['ok'] ?></span>
-    </div>
-    <div class="flex items-center justify-between">
-      <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--orange)"></span>Stock bajo</span>
-      <span class="font-mono font-medium"><?= $salud['bajo'] ?></span>
-    </div>
-    <div class="flex items-center justify-between">
-      <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--red)"></span>Agotado</span>
-      <span class="font-mono font-medium"><?= $salud['agotado'] ?></span>
-    </div>
+    <div class="flex items-center justify-between"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--green)"></span>Stock ok</span><span class="font-mono font-medium"><?= $salud['ok'] ?></span></div>
+    <div class="flex items-center justify-between"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--orange)"></span>Stock bajo</span><span class="font-mono font-medium"><?= $salud['bajo'] ?></span></div>
+    <div class="flex items-center justify-between"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:var(--red)"></span>Agotado</span><span class="font-mono font-medium"><?= $salud['agotado'] ?></span></div>
     <?php if (ver_costos()): ?>
       <div class="flex items-center justify-between pt-1.5 mt-0.5 border-t" style="border-color:var(--line)">
         <span style="color:var(--ink-soft)">Valor en inventario</span>
@@ -106,38 +125,6 @@ $estadoVenta = [
       </div>
     <?php endif; ?>
   </div>
-</div>
-
-<h2 class="font-head text-sm font-semibold mb-3">Accesos rápidos</h2>
-<div class="grid grid-cols-2 gap-3 mb-6">
-  <?php if (Auth::can('productos.ver') || Auth::can('inventario.ver')): ?>
-    <a href="/m/inventario" class="card text-left block">
-      <div class="icon-tile mb-3" style="background:var(--green-light)"><span class="text-xl">🧰</span></div>
-      <p class="font-semibold text-sm">Productos</p>
-      <p class="text-xs mt-1" style="color:var(--ink-soft)">Stock y precios</p>
-    </a>
-  <?php endif; ?>
-  <?php if (Auth::can('compras.ver')): ?>
-    <a href="/m/compras" class="card text-left block">
-      <div class="icon-tile mb-3" style="background:var(--teal-light)"><span class="text-xl">📥</span></div>
-      <p class="font-semibold text-sm">Compras</p>
-      <p class="text-xs mt-1" style="color:var(--ink-soft)">Factura de proveedor</p>
-    </a>
-  <?php endif; ?>
-  <?php if (Auth::can('clientes.ver')): ?>
-    <a href="/m/clientes" class="card text-left block">
-      <div class="icon-tile mb-3" style="background:var(--navy-light)"><span class="text-xl">👤</span></div>
-      <p class="font-semibold text-sm">Clientes</p>
-      <p class="text-xs mt-1" style="color:var(--ink-soft)">Contactos y crédito</p>
-    </a>
-  <?php endif; ?>
-  <?php if (Auth::can('ventas.ver')): ?>
-    <a href="/m/ventas" class="card text-left block">
-      <div class="icon-tile mb-3" style="background:var(--purple-light)"><span class="text-xl">🧾</span></div>
-      <p class="font-semibold text-sm">Historial</p>
-      <p class="text-xs mt-1" style="color:var(--ink-soft)">Ventas y su detalle</p>
-    </a>
-  <?php endif; ?>
 </div>
 
 <h2 class="font-head text-sm font-semibold mb-2">Últimas ventas</h2>
