@@ -45,7 +45,7 @@
       <button type="submit" class="btn-primario">Entrar</button>
     </form>
 
-    <p class="text-xs text-center mt-6"><a href="/login" style="color:var(--ink-soft)">Ir a la versión web</a></p>
+    <p class="text-xs text-center mt-6"><a href="/login?web=1" style="color:var(--ink-soft)">Ir a la versión web</a></p>
   </div>
 </div>
 

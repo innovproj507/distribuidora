@@ -29,6 +29,7 @@ class Filters extends BaseFilters
         'auth'          => \App\Filters\AuthFilter::class,
         'movilauth'     => \App\Filters\MovilAuthFilter::class,
         'solomovil'     => \App\Filters\SoloMovilFilter::class,
+        'movilauto'     => \App\Filters\MovilAutoFilter::class,
         'sucursal'      => \App\Filters\SucursalFilter::class,
         'permiso'       => \App\Filters\PermisoFilter::class,
         'apitoken'      => \App\Filters\ApiTokenFilter::class,
@@ -81,6 +82,8 @@ class Filters extends BaseFilters
             // 'honeypot',
             // CSRF en todo POST web; la API v1 usa token Bearer
             'csrf' => ['except' => ['api/v1/*']],
+            // Teléfono en / o /login: directo a la app móvil (/m)
+            'movilauto',
             // Vendedores: solo la app del celular (/m)
             'solomovil',
             // 'invalidchars',
