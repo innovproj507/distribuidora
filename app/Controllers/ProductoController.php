@@ -50,6 +50,15 @@ class ProductoController extends BaseController
         $s      = (int) $this->sucursalId(); // precios de esta tienda
         $offset = ($page - 1) * $porPagina;
 
+        // Orden por columna (flechas en la cabecera): lista blanca, nunca SQL del usuario
+        $columnas = ['nombre' => 'p.nombre', 'precio' => 'precio_a', 'costo' => 'COALESCE(NULLIF(i.costo_promedio, 0), p.costo, 0)', 'stock' => 'stock_total'];
+        $orden    = (string) ($this->request->getGet('orden') ?? '');
+        if ($orden === 'costo' && !ver_costos()) $orden = '';
+        $dir      = strtolower((string) ($this->request->getGet('dir') ?? '')) === 'desc' ? 'DESC' : 'ASC';
+        $ordenSql = isset($columnas[$orden])
+            ? $columnas[$orden] . ' ' . $dir . ', p.nombre ASC'
+            : 'p.fecha_creacion DESC';
+
         $productos = Db::all(
             "SELECT p.*, COALESCE(NULLIF(i.costo_promedio, 0), p.costo, 0) AS costo, c.nombre AS categoria_nombre, pr.nombre AS proveedor_nombre,
                     COALESCE(i.existencia, 0) AS stock_total, COALESCE(i.costo_promedio, 0) AS costo_promedio, i.fecha_vencimiento,
@@ -62,7 +71,7 @@ class ProductoController extends BaseController
              LEFT JOIN precios_productos pb   ON pb.producto_id = p.producto_id AND pb.tipo_precio = 'b' AND pb.sucursal_id = {$s}
              LEFT JOIN precios_productos pc   ON pc.producto_id = p.producto_id AND pc.tipo_precio = 'c' AND pc.sucursal_id = {$s}
              WHERE {$where}
-             ORDER BY p.fecha_creacion DESC
+             ORDER BY {$ordenSql}
              LIMIT {$porPagina} OFFSET {$offset}",
             [$depositoId, ...$params]
         );
@@ -82,6 +91,8 @@ class ProductoController extends BaseController
             'buscar'             => $buscar,
             'categoria_filtro'   => $categoriaId,
             'estado_filtro'      => $estado,
+            'orden'              => isset($columnas[$orden]) ? $orden : '',
+            'dir'                => strtolower($dir),
         ]);
     }
 

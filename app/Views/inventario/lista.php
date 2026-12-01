@@ -119,6 +119,10 @@ function posCatFilter() {
         <!-- Estado -->
         <?php $estSel = (string) ($_GET['estado'] ?? ''); $chipI = 'inline-flex items-center justify-center gap-1 h-8 min-w-8 px-2.5 rounded-lg text-xs font-semibold transition-colors'; ?>
         <input type="hidden" name="estado" value="<?= esc($estSel) ?>">
+        <?php if (!empty($orden)): ?>
+        <input type="hidden" name="orden" value="<?= esc($orden) ?>">
+        <input type="hidden" name="dir" value="<?= esc($dir) ?>">
+        <?php endif; ?>
         <div>
             <p class="block text-xs font-semibold text-gray-500 mb-1"><i class="fas fa-toggle-on mr-1"></i>Estado</p>
             <div class="inline-flex bg-gray-50 border border-gray-100 rounded-xl p-0.5 gap-0.5">
@@ -167,10 +171,24 @@ function posCatFilter() {
     <table class="min-w-full divide-y divide-gray-100">
         <thead>
             <tr>
-                <th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><i class="fas fa-box mr-1"></i>Producto</th>
-                <th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold text-sky-500 uppercase tracking-wider"><i class="fas fa-tag mr-1"></i>Precio</th>
-                <?php if (ver_costos()): ?><th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><i class="fas fa-coins mr-1"></i>Costo</th><?php endif; ?>
-                <th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><i class="fas fa-warehouse mr-1"></i>Inventario</th>
+<?php
+                // Cabecera con flecha: 1er clic A→Z (menor→mayor), 2º Z→A; conserva búsqueda/categoría/estado
+                $ordenCol = function (string $col, string $texto, string $icono, string $color = 'text-gray-500') use ($orden, $dir) {
+                    $activa = ($orden ?? '') === $col;
+                    $nueva  = $activa && $dir === 'asc' ? 'desc' : 'asc';
+                    $q = $_GET; unset($q['page']);
+                    $q['orden'] = $col; $q['dir'] = $nueva;
+                    $flecha = $activa ? ($dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort text-gray-300';
+                    $titulo = 'Ordenar por ' . strtolower($texto) . ($nueva === 'asc' ? ($col === 'nombre' ? ' (A → Z)' : ' (menor a mayor)') : ($col === 'nombre' ? ' (Z → A)' : ' (mayor a menor)'));
+                    return '<th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold uppercase tracking-wider ' . $color . '">'
+                        . '<a href="?' . esc(http_build_query($q), 'attr') . '" title="' . esc($titulo, 'attr') . '" class="inline-flex items-center gap-1 hover:text-sky-600 ' . ($activa ? 'text-sky-700' : '') . '">'
+                        . '<i class="fas ' . $icono . ' mr-0.5"></i>' . esc($texto) . ' <i class="fas ' . $flecha . ' text-[10px]"></i></a></th>';
+                };
+                echo $ordenCol('nombre', 'Producto', 'fa-box');
+                echo $ordenCol('precio', 'Precio', 'fa-tag', 'text-sky-500');
+                if (ver_costos()) echo $ordenCol('costo', 'Costo', 'fa-coins');
+                echo $ordenCol('stock', 'Inventario', 'fa-warehouse');
+                ?>
                 <th class="px-4 py-3 bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><i class="fas fa-circle-check mr-1"></i>Disponibilidad</th>
                 <th class="px-4 py-3 bg-gray-50 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Acciones</th>
             </tr>
