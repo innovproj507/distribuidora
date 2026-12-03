@@ -98,7 +98,8 @@ final class TrasladoService
      *
      * @param array<int,float>|null $recibidas producto_id → cantidad realmente recibida. Null = todo lo enviado.
      *                                         Una línea ausente del mapa se toma completa; la diferencia queda en
-     *                                         traslados_detalle.cantidad_recibida (no vuelve al origen).
+     *                                         traslados_detalle.cantidad_recibida (no vuelve al origen). Si se recibe
+     *                                         MÁS de lo enviado, el excedente se descuenta del stock del origen.
      */
     public static function recibir(int $trasladoId, array $ctx, ?array $recibidas = null): void
     {
@@ -118,10 +119,20 @@ final class TrasladoService
         foreach (Db::all("SELECT * FROM traslados_detalle WHERE traslado_id = ?", [$trasladoId]) as $detalle) {
             $enviada  = (float) $detalle['cantidad'];
             $recibida = isset($recibidas[(int) $detalle['producto_id']]) ? (float) $recibidas[(int) $detalle['producto_id']] : $enviada;
-            if ($recibida < 0 || $recibida > $enviada + 0.001) {
-                throw new \RuntimeException('La cantidad recibida no puede ser negativa ni mayor a la enviada.');
+            if ($recibida < 0) {
+                throw new \RuntimeException('La cantidad recibida no puede ser negativa.');
             }
             Db::update('traslados_detalle', ['cantidad_recibida' => $recibida], ['detalle_id' => $detalle['detalle_id']]);
+
+            // Llegó más de lo registrado al enviar (se envió contando mal): el excedente ya salió
+            // físicamente del origen, así que se descuenta ahora de su stock.
+            $exceso = round($recibida - $enviada, 2);
+            if ($exceso > 0.001) {
+                $origenInv = InventarioService::inventarioId((int) $detalle['producto_id'], (int) $traslado['deposito_origen_id']);
+                if ($origenInv) {
+                    InventarioService::registrar($origenInv, 'traslado_salida', $exceso, $trasladoId, 'traslados', "Traslado #{$trasladoId}: llegó más de lo enviado (+{$exceso})");
+                }
+            }
             if ($recibida <= 0) continue;
             $detalle['cantidad'] = $recibida;
 

@@ -118,7 +118,7 @@ async function cargarTraslado(id, recibir) {
     nt.textContent = t.notas || ''; nt.style.display = t.notas ? 'block' : 'none';
     document.getElementById('btn-cancelar').style.display = t.puede_cancelar ? 'block' : 'none';
     document.getElementById('rec-ayuda').textContent = editable
-      ? 'Cuenta lo que llegó. Si falta o se rompió algo, baja la cantidad: la diferencia queda registrada.'
+      ? 'Escribe la cantidad exacta que llegó, aunque sea mayor o menor a la enviada: la diferencia queda registrada.'
       : 'Estado: ' + t.estado.replace('_', ' ');
     document.getElementById('rec-items').innerHTML = t.items.map(function (i) {
       const fin = i.cantidad_recibida !== null && i.cantidad_recibida !== undefined;
@@ -126,7 +126,7 @@ async function cargarTraslado(id, recibir) {
       return '<div class="card !p-3 flex items-center gap-3"><div class="flex-1 min-w-0"><p class="text-sm truncate">' + esc(i.nombre) + '</p>' +
         '<p class="text-xs" style="color:' + (dif ? 'var(--red)' : 'var(--ink-soft)') + '">Enviado ' + numero(i.cantidad) +
         (fin ? ' · recibido ' + numero(i.cantidad_recibida) : '') + '</p></div>' +
-        (editable ? '<input type="number" inputmode="decimal" step="0.01" min="0" max="' + i.cantidad + '" value="' + i.cantidad + '" data-producto="' + i.producto_id + '" class="field-input rec-cantidad" style="width:90px; text-align:right">' : '') + '</div>';
+        (editable ? '<input type="number" inputmode="decimal" step="0.01" min="0" value="' + i.cantidad + '" data-producto="' + i.producto_id + '" class="field-input rec-cantidad" style="width:90px; text-align:right">' : '') + '</div>';
     }).join('');
     document.getElementById('btn-recibir').style.display = editable ? 'block' : 'none';
     abrirSheet('sheet-recibir');
