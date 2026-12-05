@@ -374,7 +374,7 @@ class MovilApiController extends BaseController
         );
         if (!$v) return null;
         $v['items'] = Db::all(
-            "SELECT d.detalle_id, p.nombre, d.cantidad, d.cantidad_devuelta, d.unidad_nombre, d.precio, d.total_linea FROM ventas_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.venta_id = ?",
+            "SELECT d.detalle_id, p.nombre, d.cantidad, d.cantidad_devuelta, d.unidad_nombre, d.factor, d.precio, d.total_linea FROM ventas_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.venta_id = ?",
             [$id]
         );
 

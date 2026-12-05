@@ -377,7 +377,7 @@ class VentaController extends BaseController
             'pagos_venta' => Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$ventaId]),
             // Devoluciones parciales (cada una con su nota de crédito)
             'devoluciones' => Db::all(
-                "SELECT dv.*, n.numero AS nota, p.nombre AS producto, u.username AS usuario
+                "SELECT dv.*, n.numero AS nota, p.nombre AS producto, d.factor AS factor, u.username AS usuario
                  FROM ventas_devoluciones dv
                  LEFT JOIN notas_credito n ON n.nota_id = dv.nota_id
                  JOIN ventas_detalle d ON d.detalle_id = dv.detalle_id JOIN productos p ON p.producto_id = d.producto_id
@@ -447,7 +447,8 @@ class VentaController extends BaseController
             $r = VentaService::devolverLinea(
                 $ventaId, (int) ($d['detalle_id'] ?? 0), (float) ($d['cantidad'] ?? 0), !empty($d['reingresa']),
                 (string) ($d['motivo'] ?? ''), (string) ($d['reembolso'] ?? ''),
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()]
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()],
+                !empty($d['en_unidades'])
             );
             Db::commit();
         } catch (\Throwable $e) {

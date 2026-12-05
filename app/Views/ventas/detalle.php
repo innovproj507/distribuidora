@@ -168,7 +168,7 @@ $bc = match($venta['estado']) {
         <tbody class="divide-y divide-gray-50">
             <?php foreach (($detalles ?? []) as $d):
                 $devuelta = (float) ($d['cantidad_devuelta'] ?? 0);
-                $quedan   = round((float) $d['cantidad'] - $devuelta, 2); ?>
+                $quedan   = round((float) $d['cantidad'] - $devuelta, 4); ?>
             <tr class="hover:bg-gray-50/50 transition-colors <?= $quedan <= 0 ? 'opacity-60' : '' ?>">
                 <td class="px-6 py-3">
                     <span class="text-gray-400 text-xs mr-2 font-mono"><?= esc($d['producto_codigo']) ?></span>
@@ -177,7 +177,7 @@ $bc = match($venta['estado']) {
                     <span class="text-xs text-gray-400 ml-1">(<?= esc($d['deposito_nombre']) ?>)</span>
                     <?php endif; ?>
                     <?php if ($devuelta > 0): ?>
-                    <span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Devuelto <?= (float) $devuelta ?></span>
+                    <span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Devuelto <?= (float) $d['factor'] > 1 && abs($devuelta - round($devuelta)) > 0.0001 ? round($devuelta * (float) $d['factor'], 2) . ' unid.' : round($devuelta, 2) ?></span>
                     <?php endif; ?>
                 </td>
                 <td class="px-6 py-3 text-right text-gray-600">$<?= number_format((float)$d['precio'], 2) ?></td>
@@ -189,7 +189,7 @@ $bc = match($venta['estado']) {
                 <td class="px-3 py-3 text-right">
                     <?php if ($quedan > 0): ?>
                     <button type="button" title="Devolver este producto"
-                            onclick='abrirDevolucion(<?= json_encode(["id" => (int) $d["detalle_id"], "nombre" => (string) $d["producto_nombre"], "quedan" => $quedan, "unit" => (float) $d["total_linea"] / max(0.0001, (float) $d["cantidad"]), "um" => (string) ($d["unidad_nombre"] ?? "")], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)'
+                            onclick='abrirDevolucion(<?= json_encode(["id" => (int) $d["detalle_id"], "nombre" => (string) $d["producto_nombre"], "quedan" => $quedan, "unit" => (float) $d["total_linea"] / max(0.0001, (float) $d["cantidad"]), "um" => (string) ($d["unidad_nombre"] ?? ""), "factor" => (float) $d["factor"]], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)'
                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100">
                         <i class="fas fa-undo"></i> Devolver
                     </button>
@@ -323,7 +323,7 @@ $bc = match($venta['estado']) {
             <tr>
                 <td class="px-6 py-2 font-mono text-xs"><?= esc($dv['nota'] ?? '') ?></td>
                 <td class="px-6 py-2 text-gray-600"><?= date('d/m/Y H:i', strtotime($dv['fecha'])) ?></td>
-                <td class="px-6 py-2"><?= (float) $dv['cantidad'] ?> × <?= esc($dv['producto']) ?>
+                <td class="px-6 py-2"><?= (float) $dv['factor'] > 1 && abs((float) $dv['cantidad'] - round((float) $dv['cantidad'])) > 0.0001 ? round((float) $dv['cantidad'] * (float) $dv['factor'], 2) . ' unid.' : round((float) $dv['cantidad'], 2) ?> × <?= esc($dv['producto']) ?>
                     <span class="block text-[11px] <?= $dv['reingresa'] ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $dv['reingresa'] ? 'Volvió al inventario' : 'Dañado: no vuelve a la venta' ?></span></td>
                 <td class="px-6 py-2 text-xs text-gray-600"><?= esc($dv['motivo']) ?> <span class="block text-gray-400"><?= esc($dv['usuario'] ?? '') ?></span></td>
                 <td class="px-6 py-2 text-xs"><?= $dv['reembolso'] === 'CREDITO' ? 'Se descontó del crédito' : 'Reembolso en ' . esc(strtolower($dv['reembolso'])) ?></td>
@@ -341,6 +341,10 @@ $bc = match($venta['estado']) {
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
         <h3 class="text-lg font-bold text-gray-800 mb-1"><i class="fas fa-undo text-rose-500 mr-1"></i> Devolver producto</h3>
         <p class="text-sm text-gray-500 mb-4" id="dv-nombre"></p>
+        <div class="mb-3" id="dv-modo-bloque" style="display:none">
+            <label class="block text-sm font-medium text-gray-700 mb-1">Devolver en</label>
+            <select id="dv-modo" onchange="dvModo()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></select>
+        </div>
         <div class="mb-3">
             <label class="block text-sm font-medium text-gray-700 mb-1">Cantidad que devuelve</label>
             <input type="number" id="dv-cantidad" min="0.01" step="any" oninput="dvResumen()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
@@ -490,19 +494,35 @@ $bc = match($venta['estado']) {
     const DV_PENDIENTE_CREDITO = <?= json_encode(round((float) ($falta_pagar ?? 0), 2)) ?>;
     function abrirDevolucion(linea) {
         dvLinea = linea;
+        const fac = Number(linea.factor) || 1;
+        const sel = document.getElementById('dv-modo');
+        if (fac > 1) {
+            const pres = (linea.um || 'Presentación');
+            sel.innerHTML = '<option value="pres">' + pres + '</option><option value="unid">Unidades sueltas (1 ' + pres.toLowerCase() + ' = ' + fac + ')</option>';
+            document.getElementById('dv-modo-bloque').style.display = '';
+        } else {
+            sel.innerHTML = '';
+            document.getElementById('dv-modo-bloque').style.display = 'none';
+        }
         document.getElementById('dv-nombre').textContent = linea.nombre;
-        document.getElementById('dv-cantidad').value = linea.quedan;
-        document.getElementById('dv-max').textContent = 'Se pueden devolver hasta ' + linea.quedan + (linea.um ? ' ' + linea.um : '');
         document.getElementById('dv-motivo').value = '';
         document.getElementById('dv-error').textContent = '';
-        dvResumen();
+        dvModo();
         document.getElementById('modal-devolver').classList.remove('hidden');
         setTimeout(() => document.getElementById('dv-motivo').focus(), 50);
     }
+    function dvUnid() { return !!dvLinea && Number(dvLinea.factor) > 1 && document.getElementById('dv-modo').value === 'unid'; }
+    function dvMaximo() { return Math.round(dvLinea.quedan * (dvUnid() ? dvLinea.factor : 1) * 100) / 100; }
+    function dvModo() {
+        const unid = dvUnid();
+        document.getElementById('dv-cantidad').value = unid ? '' : dvMaximo();
+        document.getElementById('dv-max').textContent = 'Se pueden devolver hasta ' + dvMaximo() + (unid ? ' unidades' : (dvLinea.um ? ' ' + dvLinea.um : ''));
+        dvResumen();
+    }
     function dvResumen() {
         if (!dvLinea) return;
-        const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvLinea.quedan);
-        const monto = Math.round(dvLinea.unit * c * 100) / 100;
+        const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvMaximo());
+        const monto = Math.round(dvLinea.unit * (dvUnid() ? c / dvLinea.factor : c) * 100) / 100;
         const aCredito = Math.min(monto, DV_PENDIENTE_CREDITO);
         const devolver = Math.round((monto - aCredito) * 100) / 100;
         const f = n => '$' + n.toFixed(2);
@@ -524,6 +544,7 @@ $bc = match($venta['estado']) {
                 body: JSON.stringify({
                     detalle_id: dvLinea.id,
                     cantidad: parseFloat(document.getElementById('dv-cantidad').value) || 0,
+                    en_unidades: dvUnid(),
                     reingresa: document.querySelector('input[name="dv-estado"]:checked').value === '1',
                     motivo: motivo,
                     reembolso: document.getElementById('dv-reembolso').value,

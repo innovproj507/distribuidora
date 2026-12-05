@@ -258,32 +258,38 @@ final class VentaService
      *
      * @return array{nota: string, monto: float, a_credito: float, reembolso: float, forma: string}
      */
-    public static function devolverLinea(int $ventaId, int $detalleId, float $cantidad, bool $reingresa, string $motivo, string $reembolso, array $ctx): array
+    public static function devolverLinea(int $ventaId, int $detalleId, float $cantidad, bool $reingresa, string $motivo, string $reembolso, array $ctx, bool $enUnidades = false): array
     {
         $v = Db::row("SELECT * FROM ventas WHERE venta_id = ? AND sucursal_id = ? FOR UPDATE", [$ventaId, $ctx['sucursal_id']]);
         if (!$v) throw new \RuntimeException('Venta no encontrada en esta sucursal.');
         if ($v['estado'] === 'anulada') throw new \RuntimeException('La venta está anulada.');
         $d = Db::row("SELECT d.*, p.nombre FROM ventas_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.detalle_id = ? AND d.venta_id = ? FOR UPDATE", [$detalleId, $ventaId]);
         if (!$d) throw new \RuntimeException('Esa línea no es de esta factura.');
-        $motivo   = trim($motivo);
-        $cantidad = round($cantidad, 2);
-        $quedan   = round((float) $d['cantidad'] - (float) $d['cantidad_devuelta'], 2);
+        $motivo = trim($motivo);
+        $factor = max(0.001, (float) $d['factor']);
+        // En unidades sueltas (p. ej. 2 latas de una línea vendida por caja): la cantidad llega en unidades
+        // base y se convierte a la presentación vendida (2 / 24 = 0.0833 cajas, guardado con 4 decimales).
+        $enUnidades = $enUnidades && $factor > 1.0001;
+        $cantidad   = round($cantidad, 2);
+        $cantPres   = $enUnidades ? round($cantidad / $factor, 4) : $cantidad;
+        $cantBase   = $enUnidades ? $cantidad : $cantidad * $factor;
+        $quedan     = round((float) $d['cantidad'] - (float) $d['cantidad_devuelta'], 4);
         if ($motivo === '') throw new \RuntimeException('Escribe el motivo de la devolución.');
-        if ($cantidad <= 0 || $cantidad > $quedan + 0.001) {
-            throw new \RuntimeException('Cantidad inválida: de esta línea se pueden devolver ' . (float) $quedan . '.');
+        if ($cantidad <= 0 || $cantPres > $quedan + 0.0005) {
+            $max = $enUnidades ? round($quedan * $factor, 2) : round($quedan, 2);
+            throw new \RuntimeException('Cantidad inválida: de esta línea se pueden devolver ' . (float) $max . ($enUnidades ? ' unidades' : '') . '.');
         }
 
         // Monto proporcional de la línea (incluye su ITBMS y descuento)
-        $proporcion = $cantidad / (float) $d['cantidad'];
+        $proporcion = $cantPres / (float) $d['cantidad'];
         $monto      = round((float) $d['total_linea'] * $proporcion, 2);
         $itbms      = round((float) $d['itbms'] * $proporcion, 2);
-        $factor     = max(0.001, (float) $d['factor']);
 
         // Producto en buen estado: vuelve al stock del depósito de la venta
         if ($reingresa && $d['deposito_id']) {
             $inventarioId = InventarioService::inventarioId((int) $d['producto_id'], (int) $d['deposito_id']);
             if ($inventarioId) {
-                InventarioService::registrar($inventarioId, 'entrada', $cantidad * $factor, $ventaId, 'ventas_devolucion', "Devolución venta #{$v['numero_factura']}: {$motivo}");
+                InventarioService::registrar($inventarioId, 'entrada', $cantBase, $ventaId, 'ventas_devolucion', "Devolución venta #{$v['numero_factura']}: {$motivo}");
             }
         }
 
@@ -309,17 +315,17 @@ final class VentaService
         }
 
         $numeroNota = 'NC' . date('Ymd') . str_pad((string) ((int) Db::value("SELECT COUNT(*) FROM notas_credito WHERE DATE(fecha) = CURDATE()") + 1), 4, '0', STR_PAD_LEFT);
-        $descripcion = 'Devolución: ' . (float) $cantidad . ' × ' . $d['nombre'] . " — {$motivo}" . ($reingresa ? ' (vuelve al inventario)' : ' (dañado, no vuelve a la venta)');
+        $descripcion = 'Devolución: ' . (float) $cantidad . ($enUnidades ? ' unidades' : '') . ' × ' . $d['nombre'] . " — {$motivo}" . ($reingresa ? ' (vuelve al inventario)' : ' (dañado, no vuelve a la venta)');
         $notaId = Db::insert('notas_credito', [
             'venta_id' => $ventaId, 'sucursal_id' => $v['sucursal_id'], 'empresa_id' => $v['empresa_id'],
             'numero' => $numeroNota, 'motivo' => $descripcion, 'monto' => $monto, 'estado' => 'aplicada', 'usuario_id' => Auth::id(),
         ]);
         Db::insert('ventas_devoluciones', [
-            'venta_id' => $ventaId, 'detalle_id' => $detalleId, 'nota_id' => $notaId, 'cantidad' => $cantidad, 'monto' => $monto,
+            'venta_id' => $ventaId, 'detalle_id' => $detalleId, 'nota_id' => $notaId, 'cantidad' => $cantPres, 'monto' => $monto,
             'reingresa' => $reingresa ? 1 : 0, 'reembolso' => $forma, 'motivo' => mb_substr($motivo, 0, 255),
             'usuario_id' => Auth::id(), 'fecha' => date('Y-m-d H:i:s'),
         ]);
-        Db::query("UPDATE ventas_detalle SET cantidad_devuelta = cantidad_devuelta + ? WHERE detalle_id = ?", [$cantidad, $detalleId]);
+        Db::query("UPDATE ventas_detalle SET cantidad_devuelta = cantidad_devuelta + ? WHERE detalle_id = ?", [$cantPres, $detalleId]);
 
         // La factura baja su total; si ya no debe nada queda pagada
         $nuevoTotal = round((float) $v['total'] - $monto, 2);
@@ -328,7 +334,7 @@ final class VentaService
             'subtotal' => round((float) $v['subtotal'] - ($monto - $itbms), 2),
             'itbms'    => round((float) $v['itbms'] - $itbms, 2),
             'total'    => $nuevoTotal,
-            'costo'    => round(max(0, (float) $v['costo'] - (float) $d['costo'] * $cantidad * $factor), 2),
+            'costo'    => round(max(0, (float) $v['costo'] - (float) $d['costo'] * $cantBase), 2),
             'estado'   => $v['estado'] === 'pendiente' && $pendiente <= 0.004 ? 'pagada' : $v['estado'],
         ], ['venta_id' => $ventaId]);
         if ($v['caja_id']) CajaService::refrescarCierre((int) $v['caja_id']);

@@ -87,6 +87,10 @@ $totalHoy = (float) ($totalHoy ?? 0);
     <button type="button" onclick="volverAVenta('sheet-devolver')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
   </div>
   <p class="text-sm mb-3" style="color:var(--ink-soft)" id="dv-nombre"></p>
+  <div id="dv-modo-bloque" class="mb-3" style="display:none">
+    <label class="block text-xs font-semibold mb-1">Devolver en</label>
+    <select id="dv-modo" onchange="dvModo()" class="w-full px-3 py-3 rounded-xl border bg-white" style="border-color:var(--line)"></select>
+  </div>
   <label class="block text-xs font-semibold mb-1">Cantidad que devuelve</label>
   <input type="number" id="dv-cantidad" min="0.01" step="any" inputmode="decimal" oninput="dvResumen()" class="w-full px-3 py-3 rounded-xl border text-lg font-semibold mb-1" style="border-color:var(--line)">
   <p class="text-xs mb-3" style="color:var(--ink-soft)" id="dv-max"></p>
@@ -199,10 +203,11 @@ async function verVenta(id) {
     document.getElementById('v-meta').textContent = (v.cliente_nombre || 'Consumidor final') + ' · ' + v.fecha + (v.estado === 'anulada' ? ' · ANULADA' : '');
     document.getElementById('v-items').innerHTML = v.items.map(function (i, n) {
       const devuelta = Number(i.cantidad_devuelta) || 0;
-      const quedan = Math.round((Number(i.cantidad) - devuelta) * 100) / 100;
+      const quedan = Math.round((Number(i.cantidad) - devuelta) * 10000) / 10000;
+      const devTxt = (Number(i.factor) > 1 && Math.abs(devuelta - Math.round(devuelta)) > 0.0001) ? numero(Math.round(devuelta * Number(i.factor) * 100) / 100) + ' unid.' : numero(devuelta);
       return '<div class="card !p-3"><div class="flex justify-between gap-3"><div class="min-w-0"><p class="text-sm truncate' + (quedan <= 0 ? ' line-through' : '') + '">' + esc(i.nombre) + '</p>' +
         '<p class="text-xs font-mono" style="color:var(--ink-soft)">' + numero(i.cantidad) + (i.unidad_nombre ? ' ' + esc(i.unidad_nombre.toLowerCase()) : '') + ' × ' + dinero(i.precio) + '</p>' +
-        (devuelta > 0 ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold" style="background:#ffe4e6; color:#be123c">Devuelto ' + numero(devuelta) + '</span>' : '') + '</div>' +
+        (devuelta > 0 ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold" style="background:#ffe4e6; color:#be123c">Devuelto ' + devTxt + '</span>' : '') + '</div>' +
         '<p class="font-mono text-sm font-semibold">' + dinero(i.total_linea) + '</p></div>' +
         (v.puede_devolver && quedan > 0 ? '<button type="button" onclick="abrirDevolucion(' + n + ')" class="mt-2 w-full py-2 rounded-lg text-xs font-semibold" style="background:#fff1f2; color:#be123c">↶ Devolver este producto</button>' : '') +
         '</div>';
@@ -282,22 +287,37 @@ function recargarVenta(hoja, mensaje) {
 let dvLinea = null;
 function abrirDevolucion(n) {
   const i = ventaActual.items[n];
-  const quedan = Math.round((Number(i.cantidad) - (Number(i.cantidad_devuelta) || 0)) * 100) / 100;
-  dvLinea = { id: Number(i.detalle_id), quedan: quedan, unit: Number(i.total_linea) / Math.max(0.0001, Number(i.cantidad)), um: (i.unidad_nombre || '').toLowerCase() };
+  const quedan = Math.round((Number(i.cantidad) - (Number(i.cantidad_devuelta) || 0)) * 10000) / 10000;
+  dvLinea = { id: Number(i.detalle_id), quedan: quedan, unit: Number(i.total_linea) / Math.max(0.0001, Number(i.cantidad)), um: (i.unidad_nombre || '').toLowerCase(), factor: Number(i.factor) || 1 };
+  const sel = document.getElementById('dv-modo');
+  if (dvLinea.factor > 1) {
+    const pres = dvLinea.um || 'presentación';
+    sel.innerHTML = '<option value="pres">' + esc(pres) + '</option><option value="unid">Unidades sueltas (1 ' + esc(pres) + ' = ' + dvLinea.factor + ')</option>';
+    document.getElementById('dv-modo-bloque').style.display = '';
+  } else {
+    sel.innerHTML = '';
+    document.getElementById('dv-modo-bloque').style.display = 'none';
+  }
   document.getElementById('dv-nombre').textContent = i.nombre + ' · ' + ventaActual.numero_factura;
-  document.getElementById('dv-cantidad').value = quedan;
-  document.getElementById('dv-max').textContent = 'Se pueden devolver hasta ' + numero(quedan) + (dvLinea.um ? ' ' + dvLinea.um : '');
   document.getElementById('dv-motivo').value = '';
   document.querySelector('input[name="dv-estado"][value="0"]').checked = true;
   document.getElementById('dv-boton').disabled = false;
-  dvResumen();
+  dvModo();
   cerrarSheet('sheet-venta');
   setTimeout(function () { abrirSheet('sheet-devolver'); }, 200);
 }
+function dvUnid() { return !!dvLinea && dvLinea.factor > 1 && document.getElementById('dv-modo').value === 'unid'; }
+function dvMaximo() { return Math.round(dvLinea.quedan * (dvUnid() ? dvLinea.factor : 1) * 100) / 100; }
+function dvModo() {
+  const unid = dvUnid();
+  document.getElementById('dv-cantidad').value = unid ? '' : dvMaximo();
+  document.getElementById('dv-max').textContent = 'Se pueden devolver hasta ' + numero(dvMaximo()) + (unid ? ' unidades' : (dvLinea.um ? ' ' + dvLinea.um : ''));
+  dvResumen();
+}
 function dvResumen() {
   if (!dvLinea) return;
-  const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvLinea.quedan);
-  const monto = Math.round(dvLinea.unit * c * 100) / 100;
+  const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvMaximo());
+  const monto = Math.round(dvLinea.unit * (dvUnid() ? c / dvLinea.factor : c) * 100) / 100;
   const aCredito = Math.min(monto, Number(ventaActual.falta_pagar) || 0);
   const devolver = Math.round((monto - aCredito) * 100) / 100;
   document.getElementById('dv-reembolso-bloque').style.display = devolver > 0.004 ? '' : 'none';
@@ -308,13 +328,13 @@ function dvResumen() {
 async function dvGuardar() {
   const motivo = document.getElementById('dv-motivo').value.trim();
   const cantidad = parseFloat(document.getElementById('dv-cantidad').value) || 0;
-  if (cantidad <= 0 || cantidad > dvLinea.quedan + 0.001) { toast('Cantidad entre 0 y ' + numero(dvLinea.quedan), 'error'); return; }
+  if (cantidad <= 0 || cantidad > dvMaximo() + 0.001) { toast('Cantidad entre 0 y ' + numero(dvMaximo()), 'error'); return; }
   if (!motivo) { toast('Escribe el motivo', 'error'); return; }
   const boton = document.getElementById('dv-boton');
   boton.disabled = true;
   try {
     const r = await api('/m/api/venta/' + ventaActual.venta_id + '/devolver', { method: 'POST', body: {
-      detalle_id: dvLinea.id, cantidad: cantidad, motivo: motivo,
+      detalle_id: dvLinea.id, cantidad: cantidad, en_unidades: dvUnid(), motivo: motivo,
       reingresa: document.querySelector('input[name="dv-estado"]:checked').value === '1',
       reembolso: document.getElementById('dv-reembolso').value,
     } });
