@@ -264,7 +264,8 @@ final class CompraService
     /** Entrada al inventario con costo promedio ponderado (y lote, si viene). */
     public static function recibirLinea(int $productoId, int $depositoId, float $cantidadBase, float $costoUnit, int $compraId, string $factura, ?string $numeroLote, ?string $vence): void
     {
-        $inv = Db::row("SELECT inventario_id, existencia, costo_promedio FROM inventario WHERE producto_id = ? AND deposito_id = ? LIMIT 1", [$productoId, $depositoId]);
+        $inv = Db::row("SELECT inventario_id, existencia, costo_promedio, ultimo_costo FROM inventario WHERE producto_id = ? AND deposito_id = ? LIMIT 1", [$productoId, $depositoId]);
+        $costoAnterior = $inv ? (float) $inv['ultimo_costo'] : null;
 
         if (!$inv) {
             $inventarioId = Db::insert('inventario', [
@@ -286,6 +287,11 @@ final class CompraService
 
         Db::query("UPDATE inventario SET ultimo_costo = ?, costo_promedio = ?, fecha_actualizacion_costo = NOW() WHERE inventario_id = ?", [$costoUnit, $newAvg, $inventarioId]);
         Db::query("UPDATE productos SET costo = ? WHERE producto_id = ?", [$costoUnit, $productoId]);
+
+        // Historial de costos: queda cada recepción con el costo anterior, el nuevo y el promedio resultante
+        $c = Db::row("SELECT proveedor_id, sucursal_id FROM compras WHERE compra_id = ?", [$compraId]);
+        CostoHistorial::registrar($productoId, (int) ($c['sucursal_id'] ?? CostoHistorial::sucursalDeDeposito($depositoId)), $depositoId,
+            $costoAnterior > 0 ? $costoAnterior : null, $costoUnit, $newAvg, $cantidadBase, 'compra', $compraId, (int) ($c['proveedor_id'] ?? 0) ?: null);
 
         if (!$numeroLote) {
             return;

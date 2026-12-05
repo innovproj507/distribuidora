@@ -317,6 +317,79 @@ class ReporteController extends BaseController
         ]);
     }
 
+    /** Historial de costos (costos_historial): cómo cambian los costos con cada compra. Solo con costos.ver. */
+    public function costos()
+    {
+        if (!ver_costos()) {
+            $this->error('No tienes permiso para ver costos.');
+            return redirect()->to('/reportes');
+        }
+        [$in, $ids, $filtro] = $this->sucursales();
+        $desde     = (string) ($this->request->getGet('desde') ?? date('Y-m-d', strtotime('-90 days')));
+        $hasta     = (string) ($this->request->getGet('hasta') ?? date('Y-m-d'));
+        $q         = trim((string) ($this->request->getGet('q') ?? ''));
+        $categoria = (int) ($this->request->getGet('categoria') ?? 0);
+        $solo      = !empty($this->request->getGet('solo_cambios'));
+
+        $where  = "h.sucursal_id IN ({$in}) AND DATE(h.fecha) BETWEEN ? AND ?";
+        $params = array_merge($ids, [$desde, $hasta]);
+        if ($q !== '') {
+            $where .= ' AND (p.nombre LIKE ? OR p.codigo LIKE ?)';
+            $params[] = '%' . $q . '%';
+            $params[] = '%' . $q . '%';
+        }
+        if ($categoria) { $where .= ' AND p.categoria_id = ?'; $params[] = $categoria; }
+        if ($solo) { $where .= ' AND h.costo_anterior IS NOT NULL AND ABS(h.costo_nuevo - h.costo_anterior) > 0.00005'; }
+
+        $filas = Db::all(
+            "SELECT h.*, p.codigo, p.nombre, COALESCE(c.nombre, 'Sin categoría') AS categoria, b.nombre AS sucursal,
+                    pr.nombre AS proveedor, cp.numero_factura AS compra
+             FROM costos_historial h
+             JOIN productos p ON p.producto_id = h.producto_id
+             LEFT JOIN categorias_productos c ON c.categoria_id = p.categoria_id
+             JOIN branches b ON b.sucursal_id = h.sucursal_id
+             LEFT JOIN proveedores pr ON pr.proveedor_id = h.proveedor_id
+             LEFT JOIN compras cp ON cp.compra_id = h.compra_id
+             WHERE {$where} ORDER BY h.fecha DESC, h.id DESC LIMIT 1000",
+            $params
+        );
+
+        $resumen = ['productos' => count(array_unique(array_column($filas, 'producto_id'))), 'suben' => 0, 'bajan' => 0];
+        foreach ($filas as &$f) {
+            $f['dif'] = $f['costo_anterior'] !== null ? (float) $f['costo_nuevo'] - (float) $f['costo_anterior'] : 0.0;
+            $f['pct'] = $f['costo_anterior'] !== null && (float) $f['costo_anterior'] > 0 ? $f['dif'] * 100 / (float) $f['costo_anterior'] : 0.0;
+            if ($f['dif'] > 0.00005) $resumen['suben']++;
+            elseif ($f['dif'] < -0.00005) $resumen['bajan']++;
+        }
+        unset($f);
+
+        if (($this->request->getGet('formato') ?? '') === 'xlsx') {
+            $origenes = ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo'];
+            $rows = array_map(fn ($f) => [
+                date('d/m/Y H:i', strtotime($f['fecha'])), $f['codigo'], $f['nombre'], $f['categoria'], $f['sucursal'],
+                $origenes[$f['origen']] ?? $f['origen'], (string) $f['compra'], (string) $f['proveedor'],
+                $f['costo_anterior'] !== null ? (float) $f['costo_anterior'] : '', (float) $f['costo_nuevo'],
+                $f['costo_anterior'] !== null ? round($f['dif'], 4) : '', $f['costo_anterior'] !== null ? round($f['pct'], 2) : '',
+                $f['costo_promedio'] !== null ? (float) $f['costo_promedio'] : '',
+            ], $filas);
+            return SimpleXlsxWriter::descarga('cambios_de_costo_' . date('Y-m-d') . '.xlsx',
+                ['Fecha', 'Código', 'Producto', 'Categoría', 'Tienda', 'Origen', 'Compra', 'Proveedor', 'Costo anterior', 'Costo nuevo', 'Variación $', 'Variación %', 'Costo promedio'], $rows);
+        }
+
+        return $this->render('reportes.costos', $filtro + [
+            'page_title'    => 'Cambios de costo',
+            'page_subtitle' => 'Historial de cómo cambia el costo de los productos',
+            'filas'         => $filas,
+            'resumen'       => $resumen,
+            'desde'         => $desde,
+            'hasta'         => $hasta,
+            'q'             => $q,
+            'categoria'     => $categoria,
+            'solo_cambios'  => $solo,
+            'categorias'    => Db::all("SELECT categoria_id, nombre FROM categorias_productos WHERE empresa_id = ? ORDER BY nombre", [$this->empresaId()]),
+        ]);
+    }
+
     public function clientesTop(): string
     {
         [$in, $ids, $filtro] = $this->sucursales();

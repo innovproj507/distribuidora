@@ -108,7 +108,27 @@ class ProductoController extends BaseController
         $s = (int) $this->sucursalId();
         $producto['costo'] = PrecioTienda::costo($productoId, $s);
 
+        // Último costo pagado y su historial en esta tienda (solo con costos.ver)
+        $ultimoCosto = null;
+        $historialCostos = [];
+        if (ver_costos()) {
+            $ultimoCosto = Db::row(
+                "SELECT i.ultimo_costo, i.fecha_actualizacion_costo FROM inventario i JOIN depositos d ON d.deposito_id = i.deposito_id
+                 WHERE i.producto_id = ? AND d.sucursal_id = ? AND i.ultimo_costo > 0
+                 ORDER BY d.es_principal DESC, i.fecha_actualizacion_costo DESC LIMIT 1",
+                [$productoId, $s]
+            );
+            $historialCostos = Db::all(
+                "SELECT h.*, pr.nombre AS proveedor, cp.numero_factura AS compra FROM costos_historial h
+                 LEFT JOIN proveedores pr ON pr.proveedor_id = h.proveedor_id LEFT JOIN compras cp ON cp.compra_id = h.compra_id
+                 WHERE h.producto_id = ? AND h.sucursal_id = ? ORDER BY h.fecha DESC, h.id DESC LIMIT 15",
+                [$productoId, $s]
+            );
+        }
+
         return $this->render('inventario.detalle', [
+            'ultimoCosto'     => $ultimoCosto,
+            'historialCostos' => $historialCostos,
             'page_title'    => $producto['nombre'],
             'page_subtitle' => 'Detalle del producto',
             'producto'      => new Fila($producto),

@@ -50,6 +50,20 @@
         </div>
     </a>
 
+    <?php if (ver_costos()): ?>
+    <a href="/reportes/costos" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 hover:shadow-md transition group">
+        <div class="flex items-center gap-4">
+            <div class="h-12 w-12 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/30">
+                <i class="fas fa-tags text-lg"></i>
+            </div>
+            <div>
+                <h3 class="font-semibold text-gray-800">Cambios de Costo</h3>
+                <p class="text-sm text-gray-400">Cómo cambia el costo de cada producto con las compras</p>
+            </div>
+        </div>
+    </a>
+    <?php endif; ?>
+
     <a href="/reportes/clientes-top" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 hover:shadow-md transition group">
         <div class="flex items-center gap-4">
             <div class="h-12 w-12 rounded-xl bg-cyan-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-cyan-500/30">

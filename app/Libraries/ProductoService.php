@@ -238,7 +238,8 @@ final class ProductoService
             $costo = PrecioTienda::costo($productoId, PrecioTienda::sucursalDeDeposito($depositoId));
         }
 
-        $inv = Db::row("SELECT inventario_id, existencia, costo_promedio FROM inventario WHERE producto_id = ? AND deposito_id = ?", [$productoId, $depositoId]);
+        $inv = Db::row("SELECT inventario_id, existencia, costo_promedio, ultimo_costo FROM inventario WHERE producto_id = ? AND deposito_id = ?", [$productoId, $depositoId]);
+        $costoAnterior = $inv ? (float) $inv['ultimo_costo'] : null;
 
         if (!$inv) {
             $minimo = (float) (Db::value("SELECT stock_minimo FROM productos WHERE producto_id = ?", [$productoId]) ?? 0);
@@ -259,6 +260,9 @@ final class ProductoService
             "UPDATE inventario SET costo_promedio = ?, ultimo_costo = ?, fecha_actualizacion_costo = NOW() WHERE inventario_id = ?",
             [round($promedio, 4), $costo, $inventarioId]
         );
+        if ($costoAnterior === null || abs($costo - $costoAnterior) > 0.0000001) {
+            CostoHistorial::registrar($productoId, CostoHistorial::sucursalDeDeposito($depositoId), $depositoId, $costoAnterior > 0 ? $costoAnterior : null, $costo, round($promedio, 4), $cantidad, 'stock');
+        }
     }
 
     /**

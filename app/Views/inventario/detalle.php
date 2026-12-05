@@ -146,7 +146,8 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
                 <div class="pd-fila"><dt>Categoría</dt><dd><?= esc((string) ($categoria->nombre ?? '')) ?></dd></div>
                 <div class="pd-fila"><dt>Unidad</dt><dd><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></dd></div>
                 <?php if (ver_costos()): ?>
-                <div class="pd-fila"><dt>Costo</dt><dd><?= $costo > 0 ? $dinero($costo) : '<span class="text-amber-600">Falta</span>' ?></dd></div>
+                <div class="pd-fila"><dt>Costo promedio</dt><dd><?= $costo > 0 ? $dinero($costo) : '<span class="text-amber-600">Falta</span>' ?></dd></div>
+                <?php if (!empty($ultimoCosto)): ?><div class="pd-fila"><dt>Último costo</dt><dd><?= $dinero($ultimoCosto['ultimo_costo']) ?> <span class="font-normal text-xs text-gray-500"><?= $ultimoCosto['fecha_actualizacion_costo'] ? date('d/m/Y', strtotime($ultimoCosto['fecha_actualizacion_costo'])) : '' ?></span></dd></div><?php endif; ?>
                 <?php endif; ?>
                 <div class="pd-fila"><dt>Precio</dt><dd><?= $precio > 0 ? $dinero($precio) : '<span class="text-amber-600">Sin precio</span>' ?></dd></div>
                 <?php if (ver_costos() && $precio > 0 && $costo > 0): ?>
@@ -164,6 +165,39 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
         </div>
     </div>
 </div>
+
+<?php if (ver_costos() && !empty($historialCostos)): ?>
+<!-- Historial de costos de este producto en la tienda -->
+<div class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4 print:hidden">
+    <div class="border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Historial de costos</h2>
+        <a href="/reportes/costos?q=<?= urlencode((string) $producto->codigo) ?>" class="text-xs font-semibold text-sky-600">Ver reporte →</a>
+    </div>
+    <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-xs uppercase text-gray-500"><tr>
+            <th class="px-4 py-2 text-left">Fecha</th><th class="px-4 py-2 text-left">Origen</th>
+            <th class="px-4 py-2 text-right">Anterior</th><th class="px-4 py-2 text-right">Nuevo</th><th class="px-4 py-2 text-right">Variación</th>
+        </tr></thead>
+        <tbody class="divide-y divide-gray-50">
+        <?php foreach ($historialCostos as $h):
+            $dif = $h['costo_anterior'] !== null ? (float) $h['costo_nuevo'] - (float) $h['costo_anterior'] : null; ?>
+            <tr>
+                <td class="px-4 py-2 text-gray-600 whitespace-nowrap"><?= date('d/m/Y', strtotime($h['fecha'])) ?></td>
+                <td class="px-4 py-2 text-xs text-gray-600"><?= ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo'][$h['origen']] ?? esc($h['origen']) ?>
+                    <?php if ($h['compra']): ?><a href="/compras/<?= (int) $h['compra_id'] ?>" class="font-mono text-sky-600"><?= esc($h['compra']) ?></a><?php endif; ?>
+                    <?php if ($h['proveedor']): ?><span class="text-gray-400">· <?= esc($h['proveedor']) ?></span><?php endif; ?></td>
+                <td class="px-4 py-2 text-right font-mono text-gray-500"><?= $h['costo_anterior'] !== null ? '$' . number_format((float) $h['costo_anterior'], 4) : '—' ?></td>
+                <td class="px-4 py-2 text-right font-mono font-semibold">$<?= number_format((float) $h['costo_nuevo'], 4) ?></td>
+                <td class="px-4 py-2 text-right font-mono text-xs <?= $dif !== null && $dif > 0.00005 ? 'text-red-600' : ($dif !== null && $dif < -0.00005 ? 'text-emerald-600' : 'text-gray-400') ?>">
+                    <?= $dif === null ? '—' : (abs($dif) < 0.00005 ? 'igual' : ($dif > 0 ? '▲ ' : '▼ ') . '$' . number_format(abs($dif), 2) . ($h['costo_anterior'] > 0 ? ' (' . number_format(abs($dif) * 100 / (float) $h['costo_anterior'], 1) . '%)' : '')) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Agregar stock (mismo formulario de siempre) -->
 <div id="agregar-stock" class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4 print:hidden">

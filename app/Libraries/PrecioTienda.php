@@ -144,6 +144,7 @@ final class PrecioTienda
     /** Fija el costo en los depósitos de la tienda (no toca la otra). También queda como último costo general. */
     public static function fijarCosto(int $productoId, int $sucursalId, float $costo): void
     {
+        $anterior = self::costo($productoId, $sucursalId);
         Db::query(
             "UPDATE inventario i JOIN depositos d ON d.deposito_id = i.deposito_id
              SET i.costo_promedio = ?, i.ultimo_costo = ?, i.fecha_actualizacion_costo = NOW()
@@ -151,6 +152,9 @@ final class PrecioTienda
             [$costo, $costo, $productoId, $sucursalId]
         );
         Db::query("UPDATE productos SET costo = ? WHERE producto_id = ?", [$costo, $productoId]);
+        if (abs($costo - $anterior) > 0.0000001) {
+            CostoHistorial::registrar($productoId, $sucursalId, null, $anterior > 0 ? $anterior : null, $costo, $costo, null, 'manual');
+        }
     }
 
     /** Sucursal nueva: arranca con los precios de la principal. */
