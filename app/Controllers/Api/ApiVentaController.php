@@ -110,7 +110,7 @@ class ApiVentaController extends ApiController
     /** POST {motivo?} */
     public function anular(int $id)
     {
-        $venta = Db::row("SELECT sucursal_id FROM ventas WHERE venta_id = ? AND empresa_id = ?", [$id, $this->empresaId()]);
+        $venta = Db::row("SELECT sucursal_id FROM ventas WHERE venta_id = ? AND empresa_id = ? AND sucursal_id = ?", [$id, $this->empresaId(), $this->sucursalId()]);
         if (!$venta) {
             return $this->noEncontrado('Venta no encontrada');
         }

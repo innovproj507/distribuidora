@@ -87,7 +87,28 @@ final class CotizacionService
             throw new \RuntimeException('Solo se pueden convertir cotizaciones pendientes o aprobadas.');
         }
 
-        $depositoId    = (int) ($ctx['deposito_id'] ?? 0);
+        $depositoId = (int) ($ctx['deposito_id'] ?? 0);
+        $lineas     = Db::all("SELECT * FROM cotizaciones_detalle WHERE cotizacion_id = ?", [$cotizacionId]);
+
+        // Stock suficiente en el depósito para TODAS las líneas antes de escribir nada
+        if ($depositoId > 0) {
+            $necesario = [];
+            foreach ($lineas as $d) {
+                $necesario[(int) $d['producto_id']] = ($necesario[(int) $d['producto_id']] ?? 0.0) + (float) $d['cantidad'];
+            }
+            foreach ($necesario as $productoId => $cantidadBase) {
+                $inv = Db::row(
+                    "SELECT i.existencia, p.nombre FROM inventario i JOIN productos p ON p.producto_id = i.producto_id
+                     WHERE i.producto_id = ? AND i.deposito_id = ? FOR UPDATE",
+                    [$productoId, $depositoId]
+                );
+                if (!$inv || (float) $inv['existencia'] < $cantidadBase - 0.0001) {
+                    $nombre = $inv['nombre'] ?? Db::value("SELECT nombre FROM productos WHERE producto_id = ?", [$productoId]) ?? "#{$productoId}";
+                    throw new \RuntimeException("Stock insuficiente de {$nombre}: hay " . (float) ($inv['existencia'] ?? 0) . ', se necesitan ' . $cantidadBase . '.');
+                }
+            }
+        }
+
         $numeroFactura = NumeracionService::siguiente('factura', $ctx['empresa_id'], (int) $cot['sucursal_id']);
         $cajaId        = CajaService::paraVenta(['sucursal_id' => $cot['sucursal_id']] + $ctx);
 
@@ -110,7 +131,7 @@ final class CotizacionService
             'fecha'                => date('Y-m-d H:i:s'),
         ]);
 
-        foreach (Db::all("SELECT * FROM cotizaciones_detalle WHERE cotizacion_id = ?", [$cotizacionId]) as $d) {
+        foreach ($lineas as $d) {
             Db::insert('ventas_detalle', [
                 'venta_id'    => $ventaId,
                 'producto_id' => $d['producto_id'],

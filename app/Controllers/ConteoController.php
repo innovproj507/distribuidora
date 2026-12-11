@@ -213,8 +213,8 @@ class ConteoController extends BaseController
         return Db::row(
             "SELECT c.*, d.nombre AS deposito_nombre FROM inventario_conteos c
              JOIN depositos d ON c.deposito_id = d.deposito_id
-             WHERE c.conteo_id = ? AND c.empresa_id = ?",
-            [$conteoId, $this->empresaId()]
+             WHERE c.conteo_id = ? AND c.empresa_id = ? AND c.sucursal_id = ?",
+            [$conteoId, $this->empresaId(), $this->sucursalId()]
         );
     }
 }
