@@ -183,6 +183,40 @@ const PF = (() => {
   }
   function sugEn(p, u) { const f = factor(p, u); return p.sug > 0 ? Math.max(1, Math.ceil(p.sug / f - 1e-9)) : 0; }
 
+  /** Aviso informativo (nunca bloquea): ¿conviene pedir en cajas o en unidades? */
+  function mayorPres(p, tope) {
+    return [...(p.pres || [])].filter(x => x.f > 1 && (tope === undefined || x.f <= tope + 1e-9)).sort((a, b) => b.f - a.f)[0] || null;
+  }
+  function aviso(p, s) {
+    const need = p.sug > 0 ? p.sug : 0;
+    const btn = (txt, js) => `<button type="button" onclick="${js}" class="ml-1 px-2 py-0.5 rounded-md bg-white border border-current font-semibold">${esc(txt)}</button>`;
+    const caja = (cls, txt, boton) => `<p class="mt-1 text-[11px] leading-snug rounded-lg px-2 py-1 ${cls}">${txt} ${boton}</p>`;
+    const AMB = 'bg-amber-50 text-amber-800', VER = 'bg-emerald-50 text-emerald-800';
+    if (s.u > 0) {
+      const f = factor(p, s.u);
+      if (f <= 1) return '';
+      if (Math.abs(s.q - Math.round(s.q)) > 1e-9) {
+        const und = Math.round(s.q * f * 100) / 100;
+        return caja(AMB, `Las cajas se piden completas; ¿pides ${esc(num(und))} ${esc(p.um)}?`, btn('Pedir ' + num(und) + ' ' + p.um, `PF.aBase(${p.id}, ${und})`));
+      }
+      if (need <= 0) return '';
+      const pedido = s.q * f;
+      if (need < f * 0.5) {
+        const n = Math.max(1, Math.ceil(need - 1e-9));
+        return caja(AMB, `Solo faltan ${esc(num(need))} ${esc(p.um)}. Una ${esc(nombreUnidad(p, s.u, 1))} trae ${esc(num(f))}. Mejor pide ${esc(num(n))} ${esc(p.um)}.`, btn('Pedir ' + num(n) + ' ' + p.um, `PF.aBase(${p.id}, ${n})`));
+      }
+      if (pedido > need + f) {
+        const z = Math.max(1, Math.ceil(need / f - 1e-9));
+        return caja(AMB, `Pides ${esc(num(s.q))} ${esc(nombreUnidad(p, s.u, s.q))} (${esc(num(pedido))} ${esc(p.um)}) pero solo faltan ${esc(num(need))} ${esc(p.um)}: sobrarían ${esc(num(pedido - need))} ${esc(p.um)}.`, btn('Pedir ' + num(z) + ' ' + nombreUnidad(p, s.u, z), `PF.aCajas(${p.id}, ${s.u}, ${z})`));
+      }
+      return '';
+    }
+    const m = mayorPres(p, need);
+    if (!m || need < m.f) return '';
+    const x = Math.floor(need / m.f + 1e-9), r = Math.round((need - x * m.f) * 100) / 100;
+    return caja(VER, `Faltan ${esc(num(need))} ${esc(p.um)} = ${esc(num(x))} ${esc(nombreUnidad(p, m.id, x))}${r > 0 ? ' + ' + esc(num(r)) + ' ' + esc(p.um) : ''}. Puedes pedir ${esc(num(x))} ${esc(nombreUnidad(p, m.id, x))}.`, btn('Pedir ' + num(x) + ' ' + nombreUnidad(p, m.id, x), `PF.aCajas(${p.id}, ${m.id}, ${x})`));
+  }
+
   // ── búsqueda ──
   function buscar() {
     const q = norm(parsed.texto).trim().split(/\s+/).filter(Boolean).map(w => w.length > 3 ? w.replace(/(es|s)$/, '') : w);
@@ -216,11 +250,12 @@ const PF = (() => {
       const s = sel[p.id], nombreProv = unico() ? provElegido() : (p.pvn || 'Sin proveedor');
       if (nombreProv !== prov) { prov = nombreProv; html += `<tr class="bg-slate-50"><td colspan="6" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i class="fas fa-truck mr-1"></i>${esc(prov)} <span class="font-normal normal-case text-slate-400">${unico() ? '· proveedor de este pedido' : (nombreProv === 'Sin proveedor' ? '· elige un proveedor arriba para estos' : '· una compra aparte')}</span></td></tr>`; }
       const ops = `<option value="0" ${s.u === 0 ? 'selected' : ''}>${esc(p.um)}</option>` + (p.pres || []).map(x => `<option value="${x.id}" ${s.u === x.id ? 'selected' : ''}>${esc(x.n)} ×${num(x.f)}</option>`).join('');
+      const av = aviso(p, s);
       n++;
       html += `<tr class="border-t border-gray-100">
         <td class="px-3 py-2 text-gray-400 text-xs">${n}</td>
         <td class="px-3 py-2"><p class="font-semibold text-gray-900 leading-tight">${esc(p.n)}</p><p class="text-[11px] text-gray-400"><span class="font-mono">${esc(p.c)}</span><span class="sm:hidden"> · Hay ${esc(hay(p))}</span></p>
-          <select onchange="PF.unidad(${p.id}, this.value)" class="sm:hidden mt-1 bg-white border border-gray-200 text-xs rounded-lg px-1.5 py-1">${ops}</select></td>
+          <select onchange="PF.unidad(${p.id}, this.value)" class="sm:hidden mt-1 bg-white border border-gray-200 text-xs rounded-lg px-1.5 py-1">${ops}</select>${av}</td>
         <td class="px-3 py-2 text-right hidden sm:table-cell text-xs ${p.ex <= 0 ? 'text-rose-600 font-semibold' : 'text-gray-600'}">${esc(hay(p))}</td>
         <td class="px-3 py-2 hidden sm:table-cell"><select onchange="PF.unidad(${p.id}, this.value)" class="bg-white border border-gray-200 text-sm rounded-lg px-2 py-1.5">${ops}</select></td>
         <td class="px-3 py-2"><div class="flex items-center justify-center bg-gray-100 rounded-xl p-0.5 w-fit mx-auto">
@@ -313,6 +348,8 @@ const PF = (() => {
     },
     mas(id, d) { const s = sel[id]; poner(id, Math.max(0, (s ? s.q : 0) + d)); },
     cantidad(id, v) { poner(id, v); },
+    aBase(id, q) { poner(id, q, 0); },
+    aCajas(id, u, q) { poner(id, q, u); },
     unidad(id, v) { if (sel[id]) { sel[id].u = Number(v) || 0; pintar(); } },
     sugeridos() {
       let n = 0;

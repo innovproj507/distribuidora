@@ -120,7 +120,8 @@ function tarjeta(l) {
   return `<div class="${base}">${cab}
     <div class="grid grid-cols-2 gap-2 mt-2.5">
       <div><label class="text-[10px] font-semibold" style="color:var(--ink-soft)">Cantidad (${esc(l.unidad)})${l.factor > 1 ? ' · ×' + num(l.factor) + ' ' + esc(l.um) : ''}</label>
-        <input id="q-${l.id}" type="number" inputmode="decimal" step="any" min="0" value="${l.pedida}" class="field-input" style="padding:8px 10px"></div>
+        <input id="q-${l.id}" type="number" inputmode="decimal" step="any" min="0" value="${l.pedida}" ${l.factor > 1 ? `oninput="undEnVivo(${l.id}, ${l.factor}, this.value)"` : ''} class="field-input" style="padding:8px 10px">
+        ${l.factor > 1 ? `<p class="text-[11px] mt-1" style="color:var(--ink-soft)">= <b id="und-${l.id}">${num(l.pedida * l.factor)}</b> ${esc(l.um)}</p>` : ''}</div>
       <div><label class="text-[10px] font-semibold" style="color:var(--ink-soft)">Costo por ${esc(l.unidad)} ($)</label>
         <input id="c-${l.id}" type="number" inputmode="decimal" step="any" min="0" value="${l.costo > 0 ? l.costo : ''}" placeholder="0.00" class="field-input" style="padding:8px 10px"></div>
     </div>
@@ -155,6 +156,10 @@ function render() {
     || `<div class="card text-center text-sm py-6" style="color:var(--ink-soft)">${filtro === 'faltan' ? '🎉 No falta nada por marcar' : 'No hay productos aquí.'}</div>`;
 }
 
+function undEnVivo(id, factor, v) {
+  const el = document.getElementById('und-' + id);
+  if (el) el.textContent = num((parseFloat(v) || 0) * factor);
+}
 async function marcar(id, estado, cantidad, costo) {
   const av = await post('/m/api/comprar/' + PEDIDO + '/linea', {detalle_id: id, estado, cantidad, costo});
   const l = LINEAS.find(x => x.id === id);
