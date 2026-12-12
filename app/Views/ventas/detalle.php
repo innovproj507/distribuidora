@@ -265,11 +265,22 @@ $bc = match($venta['estado']) {
         <p class="text-sm text-gray-500 mb-4">Falta por pagar: <strong class="text-amber-700">$<?= number_format((float) ($falta_pagar ?? 0), 2) ?></strong>. Puedes abonar una parte; al llegar a $0 la factura queda <strong>pagada</strong>.</p>
         <form id="form-pagar" method="POST" enctype="multipart/form-data" action="/ventas/venta/<?= (int) $venta['venta_id'] ?>/pagar" onsubmit="return confirmarAbono(event)">
             <?= csrf_field() ?>
+            <?php $rep = $abono_repetido ?? null; ?>
+            <?php if ($rep): ?>
+            <div class="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                <p class="mb-2"><?= esc($rep['aviso']) ?></p>
+                <label class="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input type="checkbox" name="confirmar_repetido" value="1">
+                    Es otro pago, registrar de todos modos
+                </label>
+                <?php if ($rep['forma_pago'] !== 'EFECTIVO'): ?><p class="mt-1 text-xs">Vuelve a elegir la foto del comprobante.</p><?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="mb-3">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Monto</label>
                 <div class="flex gap-2">
                     <input type="number" name="monto" id="pagar-monto" step="0.01" min="0.01" max="<?= number_format((float) ($falta_pagar ?? 0), 2, '.', '') ?>" required
-                           value="<?= number_format((float) ($falta_pagar ?? 0), 2, '.', '') ?>"
+                           value="<?= number_format((float) ($rep['monto'] ?? $falta_pagar ?? 0), 2, '.', '') ?>"
                            class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold text-gray-800">
                     <button type="button" onclick="document.getElementById('pagar-monto').value = '<?= number_format((float) ($falta_pagar ?? 0), 2, '.', '') ?>'"
                             class="px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-600 hover:bg-gray-50">Todo</button>
@@ -278,16 +289,14 @@ $bc = match($venta['estado']) {
             <div class="mb-3">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Forma de pago</label>
                 <select name="forma_pago" id="pagar-forma" onchange="cambiarFormaAbono()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                    <option value="EFECTIVO">💵 Efectivo</option>
-                    <option value="YAPPY">📱 Yappy</option>
-                    <option value="TRANSFERENCIA">🏦 Transferencia</option>
-                    <option value="TARJETA">💳 Tarjeta</option>
-                    <option value="CHEQUE">🧾 Cheque</option>
+                    <?php foreach (['EFECTIVO' => '💵 Efectivo', 'YAPPY' => '📱 Yappy', 'TRANSFERENCIA' => '🏦 Transferencia', 'TARJETA' => '💳 Tarjeta', 'CHEQUE' => '🧾 Cheque'] as $valor => $texto): ?>
+                    <option value="<?= $valor ?>"<?= ($rep['forma_pago'] ?? '') === $valor ? ' selected' : '' ?>><?= $texto ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="mb-3 hidden" id="pagar-ref-bloque">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Referencia / Nº de comprobante</label>
-                <input type="text" name="referencia" maxlength="100" autocomplete="off" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Nº de confirmación">
+                <input type="text" name="referencia" maxlength="100" autocomplete="off" value="<?= esc($rep['referencia'] ?? '', 'attr') ?>" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Nº de confirmación">
                 <label class="block text-sm font-medium text-gray-700 mt-3 mb-1">
                     Foto del comprobante <span id="pagar-foto-req" class="text-red-500">*</span>
                     <span class="text-gray-400 font-normal text-xs">(captura del Yappy, transferencia o cheque)</span>
@@ -297,7 +306,7 @@ $bc = match($venta['estado']) {
             </div>
             <div class="mb-4">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Notas <span class="text-gray-400 font-normal">(opcional)</span></label>
-                <input type="text" name="notas" maxlength="250" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <input type="text" name="notas" maxlength="250" value="<?= esc($rep['notas'] ?? '', 'attr') ?>" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
             </div>
             <div class="flex gap-3 justify-end">
                 <button type="button" onclick="document.getElementById('modal-pagar').classList.add('hidden')" class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancelar</button>
@@ -700,5 +709,10 @@ $bc = match($venta['estado']) {
             document.getElementById('motivo-custom').disabled = true;
         }
     });
+<?php if (!empty($abono_repetido) && ($falta_pagar ?? 0) > 0): ?>
+
+    // Se avisó de un abono repetido: reabrir el formulario para confirmarlo o cancelar
+    abrirModalPagar();
+<?php endif; ?>
 </script>
 <?php $this->endSection(); ?>

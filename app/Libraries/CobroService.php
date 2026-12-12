@@ -14,6 +14,9 @@ final class CobroService
 {
     public const FORMAS = ['EFECTIVO', 'YAPPY', 'TARJETA', 'TRANSFERENCIA', 'CHEQUE'];
 
+    /** Un abono igual dentro de estos minutos pide confirmación (ver AbonoRepetido). */
+    public const MINUTOS_REPETIDO = 5;
+
     /**
      * Deudas pendientes del cliente (más antigua primero) con lo abonado y lo que falta: facturas a
      * crédito (venta_id) y saldos anteriores al sistema (saldo_id, venta_id null, numero_factura = SA-…).
@@ -49,7 +52,9 @@ final class CobroService
 
     /**
      * @param ?int $ventaId aplicar solo a esa factura; null = a las más antiguas primero
+     * @param array $ctx empresa_id, sucursal_id y confirmar_repetido (el usuario confirmó que es otro pago)
      * @return array{cobro_id:int, numero:string, monto:float, aplicado:array, saldo:float}
+     * @throws AbonoRepetido si hay un abono igual reciente y no se confirmó
      */
     public static function registrar(int $clienteId, float $monto, string $formaPago, ?string $referencia, ?string $notas, array $ctx, ?int $ventaId = null): array
     {
@@ -65,6 +70,22 @@ final class CobroService
         $cliente = Db::row("SELECT cliente_id, nombre, saldo_pendiente FROM clientes WHERE cliente_id = ? AND empresa_id = ? FOR UPDATE", [$clienteId, $ctx['empresa_id']]);
         if (!$cliente) {
             throw new \RuntimeException('Cliente no encontrado.');
+        }
+
+        // Ya con el cliente bloqueado (dos envíos simultáneos pasan de uno en uno): ¿se registró este
+        // mismo abono hace un momento? cobros.fecha la pone MySQL, así que se compara con NOW().
+        if (empty($ctx['confirmar_repetido'])) {
+            $igual = Db::row(
+                "SELECT numero, TIMESTAMPDIFF(MINUTE, fecha, NOW()) AS minutos FROM cobros
+                 WHERE cliente_id = ? AND sucursal_id = ? AND forma_pago = ? AND ABS(monto - ?) < 0.005
+                   AND fecha >= NOW() - INTERVAL " . self::MINUTOS_REPETIDO . " MINUTE
+                 ORDER BY cobro_id DESC LIMIT 1",
+                [$clienteId, $ctx['sucursal_id'], $formaPago, $monto]
+            );
+            if ($igual) {
+                $hace = (int) $igual['minutos'] < 1 ? 'menos de 1 min' : (int) $igual['minutos'] . ' min';
+                throw new AbonoRepetido('Ya hay un abono de $' . number_format($monto, 2) . " a este cliente registrado hace {$hace} ({$igual['numero']}). Si es otro pago distinto, confírmalo.");
+            }
         }
 
         $pendientes = self::pendientes($clienteId, (int) $ctx['empresa_id']);

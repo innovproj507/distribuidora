@@ -362,7 +362,12 @@ class VentaController extends BaseController
             return redirect()->to('/ventas');
         }
 
+        // Aviso de abono repetido que dejó registrarPago() (se consume aquí)
+        $repetido = session()->get('abono_repetido');
+        session()->remove('abono_repetido');
+
         return $this->render('ventas.detalle', [
+            'abono_repetido' => $repetido && (int) $repetido['venta_id'] === $ventaId ? $repetido : null,
             'page_title'    => 'Venta ' . $venta['numero_factura'],
             'page_subtitle' => 'Detalle de la venta',
             'venta'         => $venta,
@@ -514,7 +519,8 @@ class VentaController extends BaseController
             $recibo = \App\Libraries\CobroService::registrar(
                 (int) $venta['cliente_id'], $monto, $forma, (string) ($this->request->getPost('referencia') ?? ''),
                 $notas !== '' ? $notas : ($monto >= $falta - 0.004 ? 'Pago total' : 'Abono') . ' desde detalle de venta',
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()], $ventaId
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(),
+                 'confirmar_repetido' => !empty($this->request->getPost('confirmar_repetido'))], $ventaId
             );
             if ($tieneFoto) {
                 Db::update('cobros', ['comprobante' => \App\Libraries\Comprobantes::guardar($foto, 'c' . $recibo['cobro_id'])], ['cobro_id' => $recibo['cobro_id']]);
@@ -524,6 +530,14 @@ class VentaController extends BaseController
             $queda = round($falta - $monto, 2);
             $this->success('Abono registrado (recibo ' . $recibo['numero'] . ', ' . $forma . ' $' . number_format($monto, 2) . '). '
                 . ($queda > 0.004 ? 'Falta $' . number_format($queda, 2) . '.' : 'Factura pagada.'));
+        } catch (\App\Libraries\AbonoRepetido $e) {
+            Db::rollback();
+            flash('warning', $e->getMessage());
+            // De un solo uso: el detalle reabre el formulario con lo escrito y la casilla para confirmar
+            session()->set('abono_repetido', [
+                'venta_id' => $ventaId, 'aviso' => $e->getMessage(), 'monto' => $monto, 'forma_pago' => $forma,
+                'referencia' => (string) ($this->request->getPost('referencia') ?? ''), 'notas' => $notas,
+            ]);
         } catch (\Throwable $e) {
             Db::rollback();
             $this->error('Error al registrar el pago: ' . $e->getMessage());

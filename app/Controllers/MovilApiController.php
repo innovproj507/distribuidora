@@ -729,7 +729,7 @@ class MovilApiController extends BaseController
         ]);
     }
 
-    /** POST /m/api/cobro {cliente_id, monto, forma_pago, referencia?, venta_id?} */
+    /** POST /m/api/cobro {cliente_id, monto, forma_pago, referencia?, venta_id?, confirmar_repetido?} — 409 + repetido si es igual a uno reciente */
     public function crearCobro()
     {
         if (!Auth::can('ventas.crear') && !Auth::can('pos.usar')) return $this->json(['error' => 'Sin permiso para registrar cobros.'], 403);
@@ -747,7 +747,7 @@ class MovilApiController extends BaseController
             $res = \App\Libraries\CobroService::registrar(
                 (int) ($d['cliente_id'] ?? 0), (float) ($d['monto'] ?? 0), $forma,
                 isset($d['referencia']) ? (string) $d['referencia'] : null, null,
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()],
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'confirmar_repetido' => !empty($d['confirmar_repetido'])],
                 !empty($d['venta_id']) ? (int) $d['venta_id'] : null
             );
             if ($tieneFoto) {
@@ -755,6 +755,10 @@ class MovilApiController extends BaseController
                 Db::update('cobros', ['comprobante' => $ruta], ['cobro_id' => $res['cobro_id']]);
             }
             Db::commit();
+        } catch (\App\Libraries\AbonoRepetido $e) {
+            Db::rollback();
+            \App\Libraries\Comprobantes::borrar($ruta);
+            return $this->json(['error' => $e->getMessage(), 'repetido' => true], 409);
         } catch (\Throwable $e) {
             Db::rollback();
             \App\Libraries\Comprobantes::borrar($ruta);

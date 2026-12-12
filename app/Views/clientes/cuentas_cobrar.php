@@ -250,11 +250,24 @@ function cuentasCobrar() {
                 datos.append('referencia', this.forma === 'EFECTIVO' ? '' : this.referencia);
                 if (this.factura && this.factura.venta_id) datos.append('venta_id', this.factura.venta_id);
                 if (this.foto && this.forma !== 'EFECTIVO') datos.append('foto', this.foto, 'comprobante.jpg');
-                const r = await fetch('/m/api/cobro', {
-                    method: 'POST', credentials: 'same-origin', body: datos,
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': CSRF },
-                });
-                const d = await r.json().catch(() => ({ error: 'La sesión expiró: recarga la página.' }));
+                const enviar = async () => {
+                    const r = await fetch('/m/api/cobro', {
+                        method: 'POST', credentials: 'same-origin', body: datos,
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': CSRF },
+                    });
+                    const d = await r.json().catch(() => ({ error: 'La sesión expiró: recarga la página.' }));
+                    return { r, d };
+                };
+                let { r, d } = await enviar();
+                // Abono igual a uno recién registrado: solo se repite si el usuario confirma que es otro pago
+                if (r.status === 409 && d.repetido) {
+                    if (!await Dialogo.confirmar(d.error, { ok: 'Es otro pago, registrar', peligro: true })) {
+                        this.guardando = false;
+                        return;
+                    }
+                    datos.append('confirmar_repetido', '1');
+                    ({ r, d } = await enviar());
+                }
                 if (!r.ok) throw new Error(d.error || 'No se pudo registrar el cobro');
                 this.recibo = d;
             } catch (e) { this.error = e.message; }
