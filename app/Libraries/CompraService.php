@@ -235,6 +235,10 @@ final class CompraService
     public static function recibirPendientes(int $compraId, array $compra, array $recibidas, int $depositoId): string
     {
         SucursalService::exigirDepositoDeSucursal($depositoId, (int) $compra['sucursal_id']);
+        $bloqueo = Db::row("SELECT estado FROM compras WHERE compra_id = ? FOR UPDATE", [$compraId]);
+        if (!$bloqueo || in_array($bloqueo['estado'], ['recibida', 'cancelada'], true)) {
+            throw new \RuntimeException('Esta compra ya fue recibida o está cancelada.');
+        }
         $recibidoAlgo = false;
         foreach (Db::all("SELECT * FROM compras_detalle WHERE compra_id = ? AND cantidad > cantidad_recibida", [$compraId]) as $linea) {
             $detalleId = (int) $linea['detalle_id'];

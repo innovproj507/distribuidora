@@ -26,7 +26,7 @@ final class InventarioService
         ?string $referenciaTipo = null,
         string $motivo = ''
     ): ?float {
-        $inv = Db::row("SELECT existencia FROM inventario WHERE inventario_id = ?", [$inventarioId]);
+        $inv = Db::row("SELECT existencia FROM inventario WHERE inventario_id = ? FOR UPDATE", [$inventarioId]);
         if (!$inv) {
             return null;
         }
