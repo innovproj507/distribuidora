@@ -106,8 +106,12 @@
                             <div @click="seleccionarProducto(p)"
                                  class="p-3 border-b border-gray-50 hover:bg-sky-50 cursor-pointer transition-all flex items-center justify-between">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-9 h-9 bg-gray-50 rounded-lg flex items-center justify-center text-gray-400">
+                                    <div class="relative w-11 h-11 shrink-0 overflow-hidden bg-gray-50 rounded-lg flex items-center justify-center text-gray-400">
                                         <i class="fas fa-box text-xs"></i>
+                                        <template x-if="p.imagen_principal">
+                                            <img :src="'/assets/uploads/' + encodeURI(p.imagen_principal)" :alt="p.nombre" loading="lazy"
+                                                 class="absolute inset-0 w-full h-full object-cover rounded-lg bg-white" @error="$el.style.display='none'">
+                                        </template>
                                     </div>
                                     <div>
                                         <div class="font-semibold text-gray-800 text-sm" x-text="p.nombre"></div>

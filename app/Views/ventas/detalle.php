@@ -609,8 +609,10 @@ $bc = match($venta['estado']) {
             const ps = ((await r.json()).productos || []).slice(0, 15);
             if (ya && ps.length === 1) { agElegir(ps[0]); return; }
             window._agLista = ps;
-            caja.innerHTML = ps.length ? ps.map((p, i) => '<button type="button" onclick="agElegir(window._agLista[' + i + '])" class="block w-full text-left px-3 py-2 text-sm hover:bg-sky-50">'
-                + agEsc(p.nombre) + ' <span class="text-xs text-gray-400">' + agEsc(p.codigo) + ' · stock ' + Number(p.stock) + ' · $' + Number(p.precio_a).toFixed(2) + '</span></button>').join('')
+            caja.innerHTML = ps.length ? ps.map((p, i) => '<button type="button" onclick="agElegir(window._agLista[' + i + '])" class="flex items-center gap-3 w-full text-left px-3 py-2 text-sm hover:bg-sky-50">'
+                + '<span class="relative w-11 h-11 shrink-0 overflow-hidden bg-gray-100 rounded-lg flex items-center justify-center"><i class="fas fa-box text-gray-300 text-xs"></i>'
+                + (p.imagen_principal ? '<img src="' + agEsc('/assets/uploads/' + encodeURI(p.imagen_principal)) + '" alt="' + agEsc(p.nombre) + '" loading="lazy" class="absolute inset-0 w-full h-full object-cover rounded-lg bg-white" onerror="this.style.display=\'none\'">' : '')
+                + '</span><span class="min-w-0">' + agEsc(p.nombre) + ' <span class="text-xs text-gray-400">' + agEsc(p.codigo) + ' · stock ' + Number(p.stock) + ' · $' + Number(p.precio_a).toFixed(2) + '</span></span></button>').join('')
                 : '<p class="px-3 py-2 text-sm text-gray-400">Sin resultados</p>';
             caja.classList.remove('hidden');
         }, ya ? 0 : 250);

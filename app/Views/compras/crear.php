@@ -202,8 +202,12 @@
                             <div @click="seleccionarProducto(p)"
                                  class="px-4 py-3 border-b border-gray-50 hover:bg-sky-50 cursor-pointer flex items-center justify-between group">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center group-hover:bg-white">
+                                    <div class="relative w-11 h-11 shrink-0 overflow-hidden bg-gray-100 rounded-lg flex items-center justify-center group-hover:bg-white">
                                         <i class="fas fa-box text-gray-300 group-hover:text-sky-400 text-xs"></i>
+                                        <template x-if="p.imagen_principal">
+                                            <img :src="'/assets/uploads/' + encodeURI(p.imagen_principal)" :alt="p.nombre" loading="lazy"
+                                                 class="absolute inset-0 w-full h-full object-cover rounded-lg bg-white" @error="$el.style.display='none'">
+                                        </template>
                                     </div>
                                     <div>
                                         <div class="text-sm font-semibold text-gray-800" x-text="p.nombre"></div>
