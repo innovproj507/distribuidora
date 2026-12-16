@@ -109,7 +109,47 @@ class ClienteController extends BaseController
             'direcciones'   => Fila::lista(Db::all("SELECT * FROM direcciones_cliente WHERE cliente_id = ?", [$clienteId])),
             'ventas'        => Db::all("SELECT * FROM ventas WHERE cliente_id = ? AND sucursal_id = ? ORDER BY fecha DESC LIMIT 20", [$clienteId, $this->sucursalId()]),
             'saldosAnteriores' => \App\Libraries\SaldoAnteriorService::delCliente($clienteId, (int) $this->empresaId()),
+            'cuaderno'      => \App\Libraries\EstadoCuenta::cuaderno($clienteId, (int) $this->empresaId()),
+            'abonos'        => $this->abonosDelCliente($clienteId),
         ]);
+    }
+
+    /** Todos los abonos (cobros) del cliente en la empresa, con a qué se aplicó cada uno. Dos consultas, sin N+1. */
+    private function abonosDelCliente(int $clienteId): array
+    {
+        $empresa = (int) $this->empresaId();
+        $abonos  = Db::all(
+            "SELECT c.cobro_id, c.numero, c.monto, c.forma_pago, c.referencia, c.comprobante, c.notas, c.sucursal_id, c.fecha,
+                    b.nombre AS tienda, u.username AS registro
+             FROM cobros c
+             LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
+             LEFT JOIN users u ON u.id = c.usuario_id
+             WHERE c.cliente_id = ? AND c.empresa_id = ?
+             ORDER BY c.fecha DESC, c.cobro_id DESC",
+            [$clienteId, $empresa]
+        );
+        if (!$abonos) {
+            return [];
+        }
+        $ids = array_map('intval', array_column($abonos, 'cobro_id'));
+        $aplic = Db::all(
+            "SELECT cv.cobro_id, cv.venta_id, cv.saldo_id, cv.monto, v.numero_factura, v.sucursal_id AS venta_sucursal, s.numero AS saldo_numero
+             FROM cobros_ventas cv
+             LEFT JOIN ventas v ON v.venta_id = cv.venta_id
+             LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
+             WHERE cv.cobro_id IN (" . implode(',', $ids) . ")
+             ORDER BY cv.cobro_id, cv.id",
+            []
+        );
+        $por = [];
+        foreach ($aplic as $a) {
+            $por[(int) $a['cobro_id']][] = $a;
+        }
+        foreach ($abonos as &$ab) {
+            $ab['aplicado'] = $por[(int) $ab['cobro_id']] ?? [];
+        }
+        unset($ab);
+        return $abonos;
     }
 
     public function editar(int $clienteId)

@@ -79,11 +79,19 @@
 </div>
 
 <!-- Tabs -->
-<div x-data="{ tab: 'compras' }">
-    <div class="flex gap-1 mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm p-1 w-fit">
+<div x-data="{ tab: 'estado' }">
+    <div class="flex flex-wrap gap-1 mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm p-1 w-fit max-w-full">
+        <button @click="tab='estado'" :class="tab==='estado' ? 'bg-sky-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'"
+                class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
+            Estado de cuenta
+        </button>
         <button @click="tab='compras'" :class="tab==='compras' ? 'bg-sky-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
             Historial de Compras
+        </button>
+        <button @click="tab='abonos'" :class="tab==='abonos' ? 'bg-sky-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'"
+                class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
+            Abonos<?php if (!empty($abonos)): ?> (<?= count($abonos) ?>)<?php endif; ?>
         </button>
         <button @click="tab='direcciones'" :class="tab==='direcciones' ? 'bg-sky-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
@@ -93,6 +101,11 @@
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
             Saldos anteriores<?php if (!empty($saldosAnteriores)): ?> (<?= count($saldosAnteriores) ?>)<?php endif; ?>
         </button>
+    </div>
+
+    <!-- Estado de cuenta: el cuaderno del cliente (cargo, abono y saldo corrido) -->
+    <div x-show="tab==='estado'">
+        <?= view('clientes/_cuaderno', ['cuaderno' => $cuaderno, 'sucursalActiva' => (int) ($sucursal_actual['sucursal_id'] ?? 0)]) ?>
     </div>
 
     <!-- Saldos anteriores (créditos de antes del sistema) -->
@@ -165,7 +178,7 @@
     </div>
 
     <!-- Historial de compras -->
-    <div x-show="tab==='compras'">
+    <div x-show="tab==='compras'" x-cloak>
         <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
             <table class="w-full text-sm">
                 <thead>
@@ -199,6 +212,11 @@
                 </tbody>
             </table>
         </div>
+    </div>
+
+    <!-- Abonos del cliente -->
+    <div x-show="tab==='abonos'" x-cloak>
+        <?= view('clientes/_abonos', ['abonos' => $abonos ?? [], 'sucursalActiva' => (int) ($sucursal_actual['sucursal_id'] ?? 0)]) ?>
     </div>
 
     <!-- Direcciones -->

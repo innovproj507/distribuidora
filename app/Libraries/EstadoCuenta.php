@@ -88,6 +88,122 @@ final class EstadoCuenta
         ];
     }
 
+    /**
+     * El cuaderno del cliente (pestaña "Estado de cuenta" de la web): cargos (saldos anteriores y la
+     * parte a crédito de cada factura, ya neta de devoluciones) y abonos (cada cobro completo), del más
+     * antiguo al más nuevo y con saldo corrido. Consolidado entre tiendas y sin costos.
+     *
+     * @return array{filas: array, cargos: float, abonos: float, saldo: float, saldo_cliente: float, diferencia: float}
+     */
+    public static function cuaderno(int $clienteId, int $empresaId): array
+    {
+        $filas = [];
+        $fila  = fn (array $f): array => $f + ['cargo' => 0.0, 'abono' => 0.0, 'tienda' => null, 'numero' => '', 'venta_id' => null, 'sucursal_id' => null, 'detalle' => '', 'items' => []];
+
+        foreach (Db::all(
+            "SELECT s.numero, s.fecha, s.monto, s.referencia, b.nombre AS tienda FROM saldos_anteriores s
+             LEFT JOIN branches b ON b.sucursal_id = s.sucursal_id
+             WHERE s.cliente_id = ? AND s.empresa_id = ? AND s.estado <> 'anulada'",
+            [$clienteId, $empresaId]
+        ) as $s) {
+            $filas[] = $fila([
+                'orden' => 0, 'fecha' => $s['fecha'] . ' 00:00:00', 'concepto' => 'Saldo anterior', 'numero' => (string) $s['numero'],
+                'detalle' => (string) $s['referencia'], 'tienda' => $s['tienda'], 'cargo' => (float) $s['monto'],
+            ]);
+        }
+
+        // Productos de todas las facturas a crédito en una sola consulta, netos de lo devuelto
+        $items = [];
+        foreach (Db::all(
+            "SELECT d.venta_id, p.nombre, d.cantidad, d.cantidad_devuelta, d.unidad_nombre, d.factor, d.total_linea
+             FROM ventas_detalle d JOIN ventas v ON v.venta_id = d.venta_id JOIN productos p ON p.producto_id = d.producto_id
+             WHERE v.cliente_id = ? AND v.empresa_id = ? AND v.estado <> 'anulada'
+               AND EXISTS (SELECT 1 FROM ventas_pagos pg WHERE pg.venta_id = v.venta_id AND pg.forma_pago = 'CREDITO')
+             ORDER BY d.detalle_id",
+            [$clienteId, $empresaId]
+        ) as $d) {
+            $queda = round((float) $d['cantidad'] - (float) $d['cantidad_devuelta'], 4);
+            if ($queda <= 0) continue;
+            $unidad = (string) $d['unidad_nombre'];
+            $factor = (float) $d['factor'];
+            $cant   = $queda;
+            // Caja devuelta en parte: lo que queda se muestra en unidades sueltas
+            if ($factor > 1 && abs($queda - round($queda, 2)) > 0.00001) {
+                [$cant, $unidad] = [$queda * $factor, 'unid.'];
+            }
+            $items[$d['venta_id']][] = [
+                'nombre' => $d['nombre'], 'cantidad' => round($cant, 2), 'unidad' => $unidad,
+                'importe' => round((float) $d['total_linea'] * $queda / (float) $d['cantidad'], 2),
+            ];
+        }
+
+        foreach (Db::all(
+            "SELECT v.venta_id, v.numero_factura, v.fecha, v.total, v.sucursal_id, b.nombre AS tienda, SUM(pg.monto) AS credito,
+                    (SELECT COUNT(*) FROM ventas_devoluciones dv WHERE dv.venta_id = v.venta_id) AS devoluciones
+             FROM ventas v JOIN ventas_pagos pg ON pg.venta_id = v.venta_id AND pg.forma_pago = 'CREDITO'
+             LEFT JOIN branches b ON b.sucursal_id = v.sucursal_id
+             WHERE v.cliente_id = ? AND v.empresa_id = ? AND v.estado <> 'anulada'
+             GROUP BY v.venta_id, v.numero_factura, v.fecha, v.total, v.sucursal_id, b.nombre",
+            [$clienteId, $empresaId]
+        ) as $v) {
+            $notas = [];
+            if ((int) $v['devoluciones'] > 0) $notas[] = 'ya descontado lo devuelto';
+            if (abs((float) $v['total'] - (float) $v['credito']) > 0.004) {
+                $notas[] = 'total de la factura $' . number_format((float) $v['total'], 2) . ', a crédito $' . number_format((float) $v['credito'], 2);
+            }
+            $filas[] = $fila([
+                'orden' => 0, 'fecha' => (string) $v['fecha'], 'concepto' => 'Factura', 'numero' => (string) $v['numero_factura'],
+                'venta_id' => (int) $v['venta_id'], 'sucursal_id' => (int) $v['sucursal_id'], 'tienda' => $v['tienda'],
+                'detalle' => implode(' · ', $notas), 'items' => $items[$v['venta_id']] ?? [], 'cargo' => (float) $v['credito'],
+            ]);
+        }
+
+        // Si una devolución sacó dinero de un abono, el cobro queda con menos aplicado que su monto
+        $fechaDevuelto = (string) Db::value(
+            "SELECT MAX(dv.fecha) FROM ventas_devoluciones dv JOIN ventas v ON v.venta_id = dv.venta_id
+             WHERE v.cliente_id = ? AND v.empresa_id = ? AND dv.reembolso IN ('EFECTIVO', 'YAPPY', 'TRANSFERENCIA')",
+            [$clienteId, $empresaId]
+        );
+        $formas = ['EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CHEQUE' => 'Cheque'];
+        foreach (Db::all(
+            "SELECT c.numero, c.fecha, c.monto, c.forma_pago, b.nombre AS tienda,
+                    COALESCE((SELECT SUM(monto) FROM cobros_ventas WHERE cobro_id = c.cobro_id), 0) AS aplicado
+             FROM cobros c LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
+             WHERE c.cliente_id = ? AND c.empresa_id = ?",
+            [$clienteId, $empresaId]
+        ) as $c) {
+            $filas[] = $fila([
+                'orden' => 1, 'fecha' => (string) $c['fecha'], 'concepto' => 'Abono ' . ($formas[$c['forma_pago']] ?? $c['forma_pago']),
+                'numero' => (string) $c['numero'], 'tienda' => $c['tienda'], 'abono' => (float) $c['monto'],
+            ]);
+            $devuelto = round((float) $c['monto'] - (float) $c['aplicado'], 2);
+            if ($devuelto > 0.004) {
+                $filas[] = $fila([
+                    'orden' => 2, 'fecha' => max((string) $c['fecha'], $fechaDevuelto), 'concepto' => 'Dinero devuelto al cliente',
+                    'numero' => (string) $c['numero'], 'detalle' => 'por una devolución de producto ya abonado', 'tienda' => $c['tienda'], 'cargo' => $devuelto,
+                ]);
+            }
+        }
+
+        usort($filas, fn ($a, $b) => [$a['fecha'], $a['orden'], $a['numero']] <=> [$b['fecha'], $b['orden'], $b['numero']]);
+        $saldo = 0.0;
+        foreach ($filas as &$f) {
+            $saldo = round($saldo + $f['cargo'] - $f['abono'], 2);
+            $f['saldo'] = $saldo;
+        }
+        unset($f);
+
+        $cliente = (float) Db::value("SELECT saldo_pendiente FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$clienteId, $empresaId]);
+        return [
+            'filas'         => $filas,
+            'cargos'        => round(array_sum(array_column($filas, 'cargo')), 2),
+            'abonos'        => round(array_sum(array_column($filas, 'abono')), 2),
+            'saldo'         => $saldo,
+            'saldo_cliente' => round($cliente, 2),
+            'diferencia'    => round($cliente - $saldo, 2),
+        ];
+    }
+
     public const DIAS_ENLACE = 30;
 
     /**

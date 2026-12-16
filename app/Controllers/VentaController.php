@@ -382,7 +382,7 @@ class VentaController extends BaseController
             'pagos_venta' => Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$ventaId]),
             // Devoluciones parciales (cada una con su nota de crédito)
             'devoluciones' => Db::all(
-                "SELECT dv.*, n.numero AS nota, p.nombre AS producto, d.factor AS factor, u.username AS usuario
+                "SELECT dv.*, n.numero AS nota, n.motivo AS nota_motivo, p.nombre AS producto, d.factor AS factor, u.username AS usuario
                  FROM ventas_devoluciones dv
                  LEFT JOIN notas_credito n ON n.nota_id = dv.nota_id
                  JOIN ventas_detalle d ON d.detalle_id = dv.detalle_id JOIN productos p ON p.producto_id = d.producto_id
@@ -399,6 +399,7 @@ class VentaController extends BaseController
                 [$ventaId]
             ),
             'falta_pagar' => $this->faltaPagar($venta),
+            'dev_info'    => VentaService::datosDevolucion($venta),
             // Vuelto en efectivo de un pago de más por Yappy / transferencia (salida de caja de esta venta)
             'vuelto'      => \App\Libraries\VentaService::vueltoEfectivo((string) $venta['numero_factura'], $venta['caja_id'] ? (int) $venta['caja_id'] : null),
         ]);
@@ -448,11 +449,13 @@ class VentaController extends BaseController
     {
         $d = $this->jsonInput();
         try {
+            // Antes de la transacción: devolverLinea() bloquea primero al cliente
+            $clienteId = VentaService::clienteDeVenta($ventaId);
             Db::begin();
             $r = VentaService::devolverLinea(
                 $ventaId, (int) ($d['detalle_id'] ?? 0), (float) ($d['cantidad'] ?? 0), !empty($d['reingresa']),
                 (string) ($d['motivo'] ?? ''), (string) ($d['reembolso'] ?? ''),
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()],
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'cliente_id' => $clienteId],
                 !empty($d['en_unidades'])
             );
             Db::commit();
@@ -460,7 +463,7 @@ class VentaController extends BaseController
             Db::rollback();
             return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo registrar la devolución.'], 422);
         }
-        AuditService::log('ventas.devolucion', "{$r['nota']} en {$r['numero_factura']}: {$r['descripcion']} (\$" . number_format($r['monto'], 2) . ')', $ventaId, 'venta', $d, $this->empresaId());
+        AuditService::log('ventas.devolucion', "{$r['nota']} en {$r['numero_factura']}: {$r['descripcion']} (\$" . number_format($r['monto'], 2) . ')', $ventaId, 'venta', $d + ['reparto' => array_intersect_key($r, array_flip(['a_credito', 'reaplicado', 'reaplicado_en', 'reembolso', 'forma']))], $this->empresaId());
         return $this->json(['success' => true] + $r);
     }
 

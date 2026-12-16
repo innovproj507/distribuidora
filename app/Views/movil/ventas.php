@@ -318,12 +318,18 @@ function dvResumen() {
   if (!dvLinea) return;
   const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvMaximo());
   const monto = Math.round(dvLinea.unit * (dvUnid() ? c / dvLinea.factor : c) * 100) / 100;
-  const aCredito = Math.min(monto, Number(ventaActual.falta_pagar) || 0);
-  const devolver = Math.round((monto - aCredito) * 100) / 100;
+  // Lo que debe esta factura, lo abonado a ella y lo que debe en otras (VentaService::datosDevolucion)
+  const info = ventaActual.devolucion || { pendiente: 0, abonado: 0, otra_deuda: 0 };
+  const r2 = function (n) { return Math.round(n * 100) / 100; };
+  const aCredito = Math.min(monto, info.pendiente);
+  const deAbonos = Math.min(r2(monto - aCredito), info.abonado);
+  const otras = Math.min(deAbonos, info.otra_deuda);
+  const devolver = r2(monto - aCredito - otras);
   document.getElementById('dv-reembolso-bloque').style.display = devolver > 0.004 ? '' : 'none';
   document.getElementById('dv-resumen').innerHTML = 'La factura baja <b>' + dinero(monto) + '</b>.'
-    + (aCredito > 0 ? '<br>Se descuentan <b>' + dinero(aCredito) + '</b> de lo que debe a crédito.' : '')
-    + (devolver > 0.004 ? '<br>Se le devuelven <b>' + dinero(devolver) + '</b> al cliente.' : '');
+    + (aCredito > 0.004 ? '<br>Se descuentan <b>' + dinero(aCredito) + '</b> de lo que debe de esta factura.' : '')
+    + (otras > 0.004 ? '<br>Se descuentan <b>' + dinero(otras) + '</b> de sus otras deudas (lo que ya abonó a esta factura pasa a ellas).' : '')
+    + (devolver > 0.004 ? '<br>Se le devuelven <b>' + dinero(devolver) + '</b> al cliente.' : '<br>No se le devuelve dinero.');
 }
 async function dvGuardar() {
   const motivo = document.getElementById('dv-motivo').value.trim();
@@ -336,9 +342,10 @@ async function dvGuardar() {
     const r = await api('/m/api/venta/' + ventaActual.venta_id + '/devolver', { method: 'POST', body: {
       detalle_id: dvLinea.id, cantidad: cantidad, en_unidades: dvUnid(), motivo: motivo,
       reingresa: document.querySelector('input[name="dv-estado"]:checked').value === '1',
-      reembolso: document.getElementById('dv-reembolso').value,
+      reembolso: document.getElementById('dv-reembolso-bloque').style.display === 'none' ? '' : document.getElementById('dv-reembolso').value,
     } });
     recargarVenta('sheet-devolver', 'Devolución registrada' + (r.nota ? ' (' + r.nota + ')' : ''));
+    if (r.mensaje) alert(r.mensaje);
   } catch (e) { toast(e.message, 'error'); boton.disabled = false; }
 }
 

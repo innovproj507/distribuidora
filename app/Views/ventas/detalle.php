@@ -335,7 +335,9 @@ $bc = match($venta['estado']) {
                 <td class="px-6 py-2"><?= (float) $dv['factor'] > 1 && abs((float) $dv['cantidad'] - round((float) $dv['cantidad'])) > 0.0001 ? round((float) $dv['cantidad'] * (float) $dv['factor'], 2) . ' unid.' : round((float) $dv['cantidad'], 2) ?> × <?= esc($dv['producto']) ?>
                     <span class="block text-[11px] <?= $dv['reingresa'] ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $dv['reingresa'] ? 'Volvió al inventario' : 'Dañado: no vuelve a la venta' ?></span></td>
                 <td class="px-6 py-2 text-xs text-gray-600"><?= esc($dv['motivo']) ?> <span class="block text-gray-400"><?= esc($dv['usuario'] ?? '') ?></span></td>
-                <td class="px-6 py-2 text-xs"><?= $dv['reembolso'] === 'CREDITO' ? 'Se descontó del crédito' : 'Reembolso en ' . esc(strtolower($dv['reembolso'])) ?></td>
+                <td class="px-6 py-2 text-xs"><?= $dv['reembolso'] === 'CREDITO' ? 'Se descontó del crédito' : ($dv['reembolso'] === 'REAPLICADO' ? 'Se descontó de su deuda' : 'Reembolso en ' . esc(strtolower($dv['reembolso']))) ?>
+                    <?php $repartoTxt = explode(' | Dinero: ', (string) ($dv['nota_motivo'] ?? ''))[1] ?? ''; ?>
+                    <?php if ($repartoTxt !== ''): ?><span class="block text-[11px] text-gray-400"><?= esc($repartoTxt) ?></span><?php endif; ?></td>
                 <td class="px-6 py-2 text-right font-semibold text-rose-600">−$<?= number_format((float) $dv['monto'], 2) ?></td>
             </tr>
             <?php endforeach; ?>
@@ -500,7 +502,8 @@ $bc = match($venta['estado']) {
 
     // ── Devolución parcial de un producto ──
     let dvLinea = null;
-    const DV_PENDIENTE_CREDITO = <?= json_encode(round((float) ($falta_pagar ?? 0), 2)) ?>;
+    // Lo que debe esta factura, lo abonado a ella y lo que debe en otras (VentaService::datosDevolucion)
+    const DV_INFO = <?= json_encode($dev_info ?? ['pendiente' => 0, 'abonado' => 0, 'otra_deuda' => 0]) ?>;
     function abrirDevolucion(linea) {
         dvLinea = linea;
         const fac = Number(linea.factor) || 1;
@@ -532,13 +535,17 @@ $bc = match($venta['estado']) {
         if (!dvLinea) return;
         const c = Math.min(parseFloat(document.getElementById('dv-cantidad').value) || 0, dvMaximo());
         const monto = Math.round(dvLinea.unit * (dvUnid() ? c / dvLinea.factor : c) * 100) / 100;
-        const aCredito = Math.min(monto, DV_PENDIENTE_CREDITO);
-        const devolver = Math.round((monto - aCredito) * 100) / 100;
+        const r2 = n => Math.round(n * 100) / 100;
+        const aCredito = Math.min(monto, DV_INFO.pendiente);
+        const deAbonos = Math.min(r2(monto - aCredito), DV_INFO.abonado);
+        const otras = Math.min(deAbonos, DV_INFO.otra_deuda);
+        const devolver = r2(monto - aCredito - otras);
         const f = n => '$' + n.toFixed(2);
         document.getElementById('dv-reembolso-bloque').style.display = devolver > 0.004 ? '' : 'none';
         document.getElementById('dv-resumen').innerHTML = 'La factura baja <b>' + f(monto) + '</b>.'
-            + (aCredito > 0 ? '<br>Se descuentan <b>' + f(aCredito) + '</b> de lo que debe a crédito.' : '')
-            + (devolver > 0.004 ? '<br>Se le devuelven <b>' + f(devolver) + '</b> al cliente.' : '');
+            + (aCredito > 0.004 ? '<br>Se descuentan <b>' + f(aCredito) + '</b> de lo que debe de esta factura.' : '')
+            + (otras > 0.004 ? '<br>Se descuentan <b>' + f(otras) + '</b> de sus otras deudas (lo que ya abonó a esta factura pasa a ellas).' : '')
+            + (devolver > 0.004 ? '<br>Se le devuelven <b>' + f(devolver) + '</b> al cliente.' : '<br>No se le devuelve dinero.');
     }
     async function dvGuardar() {
         const err = document.getElementById('dv-error');
@@ -556,11 +563,14 @@ $bc = match($venta['estado']) {
                     en_unidades: dvUnid(),
                     reingresa: document.querySelector('input[name="dv-estado"]:checked').value === '1',
                     motivo: motivo,
-                    reembolso: document.getElementById('dv-reembolso').value,
+                    // Sin selector visible no se elige forma: si el servidor calcula que sobra dinero, avisa
+                    reembolso: document.getElementById('dv-reembolso-bloque').style.display === 'none' ? '' : document.getElementById('dv-reembolso').value,
                 }),
             });
             const d = await r.json().catch(() => ({ error: 'La sesión expiró: recarga la página.' }));
             if (!r.ok) throw new Error(d.error || 'No se pudo registrar la devolución');
+            document.getElementById('modal-devolver').classList.add('hidden');
+            await alert(d.mensaje);
             location.reload();
         } catch (e) { err.textContent = e.message; boton.disabled = false; }
     }

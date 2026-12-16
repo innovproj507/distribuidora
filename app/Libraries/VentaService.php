@@ -251,15 +251,25 @@ final class VentaService
     /**
      * Devolución parcial de una línea de la factura (producto dañado o que el cliente regresa).
      * - Producto: $reingresa = vuelve al stock (kardex "entrada"); si no (dañado), no vuelve a la venta.
-     * - Dinero: primero baja lo que la factura debe a crédito (y el saldo del cliente); lo que ya estaba
-     *   pagado se reembolsa con $reembolso (EFECTIVO sale de la caja abierta de quien devuelve; YAPPY /
-     *   TRANSFERENCIA solo se registra).
+     * - Dinero (ver repartoDevolucion()): primero baja lo que la factura debe a crédito; si además había
+     *   abonos a esta factura, ese dinero pasa a las otras deudas del cliente (la más antigua primero),
+     *   sin tocar la caja. Solo lo que sobre (o lo pagado al contado) se reembolsa con $reembolso
+     *   (EFECTIVO sale de la caja abierta de quien devuelve; YAPPY / TRANSFERENCIA solo se registra).
+     *   Abono reembolsado: cobros.monto no cambia (ese dinero sí entró), se reduce su aplicación en
+     *   cobros_ventas y la diferencia es el dinero devuelto.
+     * $ctx: empresa_id, sucursal_id, cliente_id (de clienteDeVenta(), leído antes de la transacción).
      * - Baja el total de la factura y genera una nota de crédito. El llamador abre la transacción.
      *
-     * @return array{nota: string, monto: float, a_credito: float, reembolso: float, forma: string}
+     * @return array{nota: string, monto: float, a_credito: float, reaplicado: float, reaplicado_en: array, reembolso: float, forma: string, mensaje: string}
      */
     public static function devolverLinea(int $ventaId, int $detalleId, float $cantidad, bool $reingresa, string $motivo, string $reembolso, array $ctx, bool $enUnidades = false): array
     {
+        // El cliente se bloquea antes que la venta (mismo orden que CobroService::registrar, sin interbloqueos).
+        // Su id llega en $ctx para que la primera lectura de la transacción ya sea la del bloqueo.
+        $clienteId = array_key_exists('cliente_id', $ctx) ? $ctx['cliente_id'] : self::clienteDeVenta($ventaId);
+        if ($clienteId) {
+            Db::row("SELECT cliente_id FROM clientes WHERE cliente_id = ? FOR UPDATE", [$clienteId]);
+        }
         $v = Db::row("SELECT * FROM ventas WHERE venta_id = ? AND sucursal_id = ? FOR UPDATE", [$ventaId, $ctx['sucursal_id']]);
         if (!$v) throw new \RuntimeException('Venta no encontrada en esta sucursal.');
         if ($v['estado'] === 'anulada') throw new \RuntimeException('La venta está anulada.');
@@ -293,17 +303,25 @@ final class VentaService
             }
         }
 
-        // Dinero: primero lo que la factura todavía debe a crédito
-        $credito  = (float) Db::value("SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO'", [$ventaId]);
-        $abonado  = CobroService::abonado($ventaId);
-        $aCredito = round(min($monto, max(0, $credito - $abonado)), 2);
-        $devolver = round($monto - $aCredito, 2);
-        $forma    = $devolver > 0.004 ? strtoupper(trim($reembolso)) : 'CREDITO';
-        if ($aCredito > 0) {
-            Db::query("UPDATE ventas_pagos SET monto = monto - ? WHERE venta_id = ? AND forma_pago = 'CREDITO' ORDER BY pago_id LIMIT 1", [$aCredito, $ventaId]);
-            if ($v['cliente_id']) {
-                Db::query("UPDATE clientes SET saldo_pendiente = GREATEST(0, saldo_pendiente - ?) WHERE cliente_id = ?", [$aCredito, $v['cliente_id']]);
-            }
+        // Dinero: deuda de esta factura, luego abonos que pasan a otras deudas, y lo que sobre se reembolsa
+        $info = self::datosDevolucion($v);
+        $r    = self::repartoDevolucion($monto, $info['pendiente'], $info['abonado'], $info['otra_deuda']);
+        [$aCredito, $deAbonos, $reaplicado, $devolver] = [$r['a_credito'], $r['de_abonos'], $r['reaplicado'], $r['reembolso']];
+        $forma = $devolver > 0.004 ? strtoupper(trim($reembolso)) : ($reaplicado > 0.004 ? 'REAPLICADO' : 'CREDITO');
+
+        $reaplicadoEn = $deAbonos > 0.004 ? self::moverAbonos($v, $deAbonos, $reaplicado) : [];
+
+        // La línea CREDITO baja lo que ya no se debe y los abonos que salieron de esta factura
+        $baja = round($aCredito + $deAbonos, 2);
+        foreach (Db::all("SELECT pago_id, monto FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO' ORDER BY pago_id", [$ventaId]) as $pg) {
+            if ($baja <= 0.004) break;
+            $parte = round(min($baja, (float) $pg['monto']), 2);
+            Db::query("UPDATE ventas_pagos SET monto = monto - ? WHERE pago_id = ?", [$parte, $pg['pago_id']]);
+            $baja = round($baja - $parte, 2);
+        }
+        $bajaSaldo = round($aCredito + $reaplicado, 2);
+        if ($bajaSaldo > 0.004 && $v['cliente_id']) {
+            Db::query("UPDATE clientes SET saldo_pendiente = GREATEST(0, saldo_pendiente - ?) WHERE cliente_id = ?", [$bajaSaldo, $v['cliente_id']]);
         }
         if ($devolver > 0.004) {
             if (!in_array($forma, ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA'], true)) throw new \RuntimeException('Elige cómo se le devuelve el dinero al cliente.');
@@ -314,8 +332,22 @@ final class VentaService
             }
         }
 
+        // Qué pasó con el dinero, en una frase (mensaje en pantalla, nota de crédito y bitácora)
+        $pesos  = fn (float $n): string => '$' . number_format($n, 2);
+        $partes = [];
+        if ($aCredito > 0.004) $partes[] = $pesos($aCredito) . ' se descuentan de lo que debía de esta factura';
+        if ($reaplicado > 0.004) {
+            $partes[] = $pesos($reaplicado) . ' se descuentan de otras deudas ('
+                . implode(', ', array_map(fn ($x) => $x['numero'] . ' ' . $pesos($x['monto']), $reaplicadoEn)) . ')';
+        }
+        $partes[] = $devolver > 0.004
+            ? 'se devuelven ' . $pesos($devolver) . ' al cliente en ' . strtolower($forma)
+            : 'no se devuelve dinero';
+        $dinero = implode('; ', $partes);
+
         $numeroNota = 'NC' . date('Ymd') . str_pad((string) ((int) Db::value("SELECT COUNT(*) FROM notas_credito WHERE DATE(fecha) = CURDATE()") + 1), 4, '0', STR_PAD_LEFT);
         $descripcion = 'Devolución: ' . (float) $cantidad . ($enUnidades ? ' unidades' : '') . ' × ' . $d['nombre'] . " — {$motivo}" . ($reingresa ? ' (vuelve al inventario)' : ' (dañado, no vuelve a la venta)');
+        $descripcion .= ' | Dinero: ' . $dinero;
         $notaId = Db::insert('notas_credito', [
             'venta_id' => $ventaId, 'sucursal_id' => $v['sucursal_id'], 'empresa_id' => $v['empresa_id'],
             'numero' => $numeroNota, 'motivo' => $descripcion, 'monto' => $monto, 'estado' => 'aplicada', 'usuario_id' => Auth::id(),
@@ -329,7 +361,7 @@ final class VentaService
 
         // La factura baja su total; si ya no debe nada queda pagada
         $nuevoTotal = round((float) $v['total'] - $monto, 2);
-        $pendiente  = (float) Db::value("SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO'", [$ventaId]) - $abonado;
+        $pendiente  = (float) Db::value("SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO'", [$ventaId]) - CobroService::abonado($ventaId);
         Db::update('ventas', [
             'subtotal' => round((float) $v['subtotal'] - ($monto - $itbms), 2),
             'itbms'    => round((float) $v['itbms'] - $itbms, 2),
@@ -339,7 +371,104 @@ final class VentaService
         ], ['venta_id' => $ventaId]);
         if ($v['caja_id']) CajaService::refrescarCierre((int) $v['caja_id']);
 
-        return ['nota' => $numeroNota, 'monto' => $monto, 'a_credito' => $aCredito, 'reembolso' => $devolver, 'forma' => $forma, 'numero_factura' => (string) $v['numero_factura'], 'descripcion' => $descripcion];
+        return [
+            'nota' => $numeroNota, 'monto' => $monto, 'a_credito' => $aCredito, 'reaplicado' => $reaplicado, 'reaplicado_en' => $reaplicadoEn,
+            'reembolso' => $devolver, 'forma' => $forma, 'numero_factura' => (string) $v['numero_factura'], 'descripcion' => $descripcion,
+            'mensaje' => "Devolución registrada ({$numeroNota}). La factura baja " . $pesos($monto) . ": {$dinero}.",
+        ];
+    }
+
+    /** Cliente de una venta. El controlador lo lee antes de abrir la transacción de devolverLinea(). */
+    public static function clienteDeVenta(int $ventaId): ?int
+    {
+        return ((int) Db::value("SELECT cliente_id FROM ventas WHERE venta_id = ?", [$ventaId])) ?: null;
+    }
+
+    /**
+     * Lo que hace falta para repartir una devolución: lo que la factura aún debe, lo abonado a ella
+     * y lo que el cliente debe en otras facturas y saldos anteriores.
+     *
+     * @return array{pendiente: float, abonado: float, otra_deuda: float}
+     */
+    public static function datosDevolucion(array $venta): array
+    {
+        $ventaId = (int) $venta['venta_id'];
+        $credito = (float) Db::value("SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO'", [$ventaId]);
+        $abonado = round(CobroService::abonado($ventaId), 2);
+        $otra    = 0.0;
+        if (!empty($venta['cliente_id'])) {
+            foreach (CobroService::pendientes((int) $venta['cliente_id'], (int) $venta['empresa_id']) as $p) {
+                if ($p['venta_id'] === null || (int) $p['venta_id'] !== $ventaId) $otra += (float) $p['pendiente'];
+            }
+        }
+        return ['pendiente' => round(max(0, $credito - $abonado), 2), 'abonado' => $abonado, 'otra_deuda' => round($otra, 2)];
+    }
+
+    /**
+     * Reparto del monto devuelto (las pantallas de devolver repiten esta cuenta para avisar antes):
+     * 1) lo que la factura todavía debe; 2) del resto, lo cubierto por abonos pasa a otras deudas;
+     * 3) lo que sobre (abonos sin deuda donde ponerlos, o pagado al contado) se reembolsa.
+     *
+     * @return array{a_credito: float, de_abonos: float, reaplicado: float, reembolso: float}
+     */
+    public static function repartoDevolucion(float $monto, float $pendiente, float $abonado, float $otraDeuda): array
+    {
+        $aCredito   = round(min($monto, $pendiente), 2);
+        $resto      = round($monto - $aCredito, 2);
+        $deAbonos   = round(min($resto, $abonado), 2);
+        $reaplicado = round(min($deAbonos, $otraDeuda), 2);
+        return ['a_credito' => $aCredito, 'de_abonos' => $deAbonos, 'reaplicado' => $reaplicado, 'reembolso' => round($resto - $reaplicado, 2)];
+    }
+
+    /**
+     * Saca $sacar de los abonos aplicados a la venta (los más recientes primero) y pone $reaplicar de eso
+     * en las otras deudas del cliente. Lo que se saca y no se reaplica es lo que se le devuelve.
+     *
+     * @return array<int, array{numero: string, monto: float}> en qué deudas quedó
+     */
+    private static function moverAbonos(array $venta, float $sacar, float $reaplicar): array
+    {
+        $ventaId  = (int) $venta['venta_id'];
+        $destinos = array_values(array_filter(
+            CobroService::pendientes((int) $venta['cliente_id'], (int) $venta['empresa_id']),
+            fn ($p) => $p['venta_id'] === null || (int) $p['venta_id'] !== $ventaId
+        ));
+        $en = [];
+        $i  = 0;
+        foreach (Db::all("SELECT id, cobro_id, monto FROM cobros_ventas WHERE venta_id = ? ORDER BY cobro_id DESC, id DESC FOR UPDATE", [$ventaId]) as $fila) {
+            if ($sacar <= 0.004) break;
+            $toma  = round(min($sacar, (float) $fila['monto']), 2);
+            $sacar = round($sacar - $toma, 2);
+            $queda = round((float) $fila['monto'] - $toma, 2);
+            $queda > 0.004
+                ? Db::update('cobros_ventas', ['monto' => $queda], ['id' => $fila['id']])
+                : Db::query("DELETE FROM cobros_ventas WHERE id = ?", [$fila['id']]);
+
+            while ($toma > 0.004 && $reaplicar > 0.004 && isset($destinos[$i])) {
+                $p       = $destinos[$i];
+                $parte   = round(min($toma, $reaplicar, (float) $p['pendiente']), 2);
+                $esSaldo = $p['venta_id'] === null;
+                $columna = $esSaldo ? 'saldo_id' : 'venta_id';
+                $destino = (int) $p[$columna];
+                // Si ese cobro ya tenía algo aplicado a la deuda de destino, se suma en la misma fila
+                $ya = Db::value("SELECT id FROM cobros_ventas WHERE cobro_id = ? AND {$columna} = ? LIMIT 1", [$fila['cobro_id'], $destino]);
+                $ya
+                    ? Db::query("UPDATE cobros_ventas SET monto = monto + ? WHERE id = ?", [$parte, $ya])
+                    : Db::insert('cobros_ventas', ['cobro_id' => $fila['cobro_id'], $columna => $destino, 'monto' => $parte]);
+
+                $en[$p['numero_factura']] = round(($en[$p['numero_factura']] ?? 0) + $parte, 2);
+                $toma      = round($toma - $parte, 2);
+                $reaplicar = round($reaplicar - $parte, 2);
+                $destinos[$i]['pendiente'] = round((float) $p['pendiente'] - $parte, 2);
+                if ($destinos[$i]['pendiente'] <= 0.004) {
+                    $esSaldo
+                        ? Db::update('saldos_anteriores', ['estado' => 'pagada'], ['saldo_id' => $destino])
+                        : Db::update('ventas', ['estado' => 'pagada'], ['venta_id' => $destino]);
+                    $i++;
+                }
+            }
+        }
+        return array_map(fn ($numero, $monto) => ['numero' => (string) $numero, 'monto' => $monto], array_keys($en), array_values($en));
     }
 
     /** Vuelto entregado en efectivo por un pago de más con Yappy / transferencia (salida de caja de la venta). */

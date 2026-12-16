@@ -365,7 +365,7 @@ class MovilApiController extends BaseController
     private function datosVenta(int $id): ?array
     {
         $v = Db::row(
-            "SELECT v.venta_id, v.numero_factura, v.subtotal, v.itbms, v.descuento, v.total, v.estado, v.forma_pago, v.fecha, v.notas, v.vendedor_id, v.caja_id,
+            "SELECT v.venta_id, v.numero_factura, v.subtotal, v.itbms, v.descuento, v.total, v.estado, v.forma_pago, v.fecha, v.notas, v.vendedor_id, v.caja_id, v.cliente_id, v.empresa_id,
                     (v.comprobante IS NOT NULL) AS tiene_comprobante, MD5(COALESCE(v.comprobante, '')) AS comprobante_v,
                     c.nombre AS cliente_nombre, c.ruc AS cliente_ruc, u.username AS vendedor
              FROM ventas v LEFT JOIN clientes c ON v.cliente_id = c.cliente_id LEFT JOIN users u ON u.id = v.vendedor_id
@@ -383,6 +383,9 @@ class MovilApiController extends BaseController
         $abonos      = (int) Db::value("SELECT COUNT(*) FROM cobros_ventas WHERE venta_id = ?", [$id]);
         $clienteId   = (int) (Db::value("SELECT cliente_id FROM ventas WHERE venta_id = ?", [$id]) ?? 0);
         $v['puede_devolver'] = $puedeAnular;
+        // Cuánto de una devolución baja deuda y cuánto se le devuelve (ver VentaService::repartoDevolucion)
+        $v['devolucion'] = $puedeAnular ? \App\Libraries\VentaService::datosDevolucion($v) : null;
+        unset($v['cliente_id'], $v['empresa_id']);
         $v['puede_agregar']  = $puedeAnular && substr((string) $v['fecha'], 0, 10) === date('Y-m-d') && $abonos === 0;
         $v['tiene_cliente']  = $clienteId > 0;
         $v['falta_pagar']    = 0.0;
