@@ -675,6 +675,36 @@ class MovilApiController extends BaseController
     }
 
     /**
+     * GET /m/api/cliente/{id}/cuaderno — estado de cuenta tipo cuaderno (saldo corrido) y abonos del cliente,
+     * consolidado entre tiendas. Sin costos. `ver` = la factura es de la tienda activa (abre /m/ventas?venta=).
+     */
+    public function clienteCuaderno(int $id)
+    {
+        if (!Auth::can('clientes.ver')) return $this->json(['error' => 'Sin permiso.'], 403);
+        $empresa = (int) $this->empresaId();
+        if (!Db::row("SELECT cliente_id FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$id, $empresa])) {
+            return $this->json(['error' => 'Cliente no encontrado.'], 404);
+        }
+        $activa  = (int) $this->sucursalId();
+        $cuaderno = \App\Libraries\EstadoCuenta::cuaderno($id, $empresa);
+        foreach ($cuaderno['filas'] as &$f) {
+            $f['ver'] = $f['venta_id'] !== null && (int) $f['sucursal_id'] === $activa;
+        }
+        unset($f);
+        $abonos = \App\Libraries\EstadoCuenta::abonos($id, $empresa);
+        foreach ($abonos as &$a) {
+            $a['foto'] = $a['comprobante'] ? md5((string) $a['comprobante']) : null;
+            unset($a['comprobante'], $a['notas']);
+            foreach ($a['aplicado'] as &$x) {
+                $x['ver'] = !empty($x['venta_id']) && (int) ($x['venta_sucursal'] ?? 0) === $activa;
+            }
+            unset($x);
+        }
+        unset($a);
+        return $this->json(['cuaderno' => $cuaderno, 'abonos' => $abonos]);
+    }
+
+    /**
      * GET /m/api/cliente/{id}/historial — movimientos del cliente, el más reciente primero:
      * compras (ventas, de todas las tiendas), saldos anteriores y abonos.
      */

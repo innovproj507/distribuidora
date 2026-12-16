@@ -204,6 +204,43 @@ final class EstadoCuenta
         ];
     }
 
+    /** Todos los abonos (cobros) del cliente en la empresa, con a qué se aplicó cada uno. Dos consultas, sin N+1. */
+    public static function abonos(int $clienteId, int $empresa): array
+    {
+        $abonos  = Db::all(
+            "SELECT c.cobro_id, c.numero, c.monto, c.forma_pago, c.referencia, c.comprobante, c.notas, c.sucursal_id, c.fecha,
+                    b.nombre AS tienda, u.username AS registro
+             FROM cobros c
+             LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
+             LEFT JOIN users u ON u.id = c.usuario_id
+             WHERE c.cliente_id = ? AND c.empresa_id = ?
+             ORDER BY c.fecha DESC, c.cobro_id DESC",
+            [$clienteId, $empresa]
+        );
+        if (!$abonos) {
+            return [];
+        }
+        $ids = array_map('intval', array_column($abonos, 'cobro_id'));
+        $aplic = Db::all(
+            "SELECT cv.cobro_id, cv.venta_id, cv.saldo_id, cv.monto, v.numero_factura, v.sucursal_id AS venta_sucursal, s.numero AS saldo_numero
+             FROM cobros_ventas cv
+             LEFT JOIN ventas v ON v.venta_id = cv.venta_id
+             LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
+             WHERE cv.cobro_id IN (" . implode(',', $ids) . ")
+             ORDER BY cv.cobro_id, cv.id",
+            []
+        );
+        $por = [];
+        foreach ($aplic as $a) {
+            $por[(int) $a['cobro_id']][] = $a;
+        }
+        foreach ($abonos as &$ab) {
+            $ab['aplicado'] = $por[(int) $ab['cobro_id']] ?? [];
+        }
+        unset($ab);
+        return $abonos;
+    }
+
     public const DIAS_ENLACE = 30;
 
     /**

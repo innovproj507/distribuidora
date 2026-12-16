@@ -99,8 +99,14 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
   </div>
   <a id="det-cobrar" href="#" class="block w-full py-3 rounded-xl font-semibold text-center text-white mb-3" style="background:var(--teal); display:none">Cobrar abono</a>
   <button type="button" id="det-whatsapp" onclick="enviarEstadoCuenta(clienteVisto)" class="block w-full py-3 rounded-xl font-semibold text-center mb-3" style="background:#25D366; color:white">💬 Enviar estado de cuenta por WhatsApp</button>
-  <p class="text-xs font-semibold uppercase mb-2" style="color:var(--ink-soft)">Historial</p>
+  <div class="flex gap-2 overflow-x-auto pb-2" id="chips-det">
+    <button type="button" class="chip activo" data-t="historial" onclick="verPestana('historial')">Historial</button>
+    <button type="button" class="chip" data-t="cuaderno" onclick="verPestana('cuaderno')">Estado de cuenta</button>
+    <button type="button" class="chip" data-t="abonos" onclick="verPestana('abonos')">Abonos</button>
+  </div>
   <div id="det-historial" class="flex flex-col gap-2 mb-3" style="max-height:42vh; overflow-y:auto"></div>
+  <div id="det-cuaderno" class="mb-3" style="display:none; max-height:48vh; overflow-y:auto"></div>
+  <div id="det-abonos" class="flex flex-col gap-2 mb-3" style="display:none; max-height:48vh; overflow-y:auto"></div>
   <?php if (!in_array(\App\Libraries\Auth::rol(), \App\Filters\SoloMovilFilter::ROLES, true)): ?>
   <a id="det-web" href="#" class="block text-center text-xs py-2" style="color:var(--ink-soft)">Abrir en la versión web</a>
   <?php endif; ?>
@@ -180,8 +186,89 @@ function verCliente(c) {
   if (web) web.href = '/clientes/' + c.id;
   document.getElementById('det-cobrar').style.display = 'none';
   document.getElementById('det-historial').innerHTML = '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Cargando…</p>';
+  cuadernoDatos = null;
+  document.getElementById('det-cuaderno').innerHTML = '';
+  document.getElementById('det-abonos').innerHTML = '';
+  verPestana('historial');
   abrirSheet('sheet-detalle');
   cargarHistorial(c.id);
+}
+
+// Pestañas de la ficha: Historial / Estado de cuenta (cuaderno) / Abonos. Cuaderno y abonos se piden una vez por cliente.
+let cuadernoDatos = null;
+function verPestana(t) {
+  document.querySelectorAll('#chips-det .chip').forEach(function (b) { b.classList.toggle('activo', b.dataset.t === t); });
+  document.getElementById('det-historial').style.display = t === 'historial' ? 'flex' : 'none';
+  document.getElementById('det-cuaderno').style.display = t === 'cuaderno' ? 'block' : 'none';
+  document.getElementById('det-abonos').style.display = t === 'abonos' ? 'flex' : 'none';
+  if (t !== 'historial') cargarCuaderno(clienteVisto, t);
+}
+
+async function cargarCuaderno(id, t) {
+  const caja = document.getElementById(t === 'cuaderno' ? 'det-cuaderno' : 'det-abonos');
+  if (!cuadernoDatos || cuadernoDatos.id !== id) {
+    caja.innerHTML = '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Cargando…</p>';
+    try {
+      const d = await api('/m/api/cliente/' + id + '/cuaderno');
+      cuadernoDatos = { id: id, d: d };
+    } catch (e) {
+      caja.innerHTML = '<p class="text-xs text-center py-3" style="color:var(--red)">' + esc(e.message) + '</p>';
+      return;
+    }
+  }
+  if (cuadernoDatos.id !== id) return;
+  document.getElementById('det-cuaderno').innerHTML = pintarCuaderno(cuadernoDatos.d.cuaderno);
+  document.getElementById('det-abonos').innerHTML = pintarAbonos(cuadernoDatos.d.abonos);
+}
+
+function enlaceVenta(texto, ver, ventaId) {
+  return ver ? '<a href="/m/ventas?venta=' + Number(ventaId) + '" style="color:var(--navy); font-weight:600">' + esc(texto) + '</a>' : '<b>' + esc(texto) + '</b>';
+}
+
+function pintarCuaderno(c) {
+  if (!c.filas.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Sin movimientos todavía.</p>';
+  let h = '<div class="card !p-3 mb-2 flex items-center justify-between"><span class="text-xs" style="color:var(--ink-soft)">Saldo pendiente</span><span class="font-mono text-xl font-semibold" style="color:' + (c.saldo > 0 ? 'var(--orange)' : 'var(--green)') + '">' + dinero(c.saldo) + '</span></div>';
+  if (Math.abs(c.diferencia) > 0.004) {
+    h += '<p class="text-xs mb-2" style="color:var(--red)">Ojo: el saldo del cliente es ' + dinero(c.saldo_cliente) + ' y el cuaderno suma ' + dinero(c.saldo) + ' (diferencia ' + dinero(c.diferencia) + ').</p>';
+  }
+  c.filas.forEach(function (f) {
+    const abono = f.abono > 0;
+    let items = '';
+    (f.items || []).forEach(function (i) { items += '<p class="text-[11px]" style="color:var(--ink-soft)">• ' + esc(i.cantidad + ' ' + (i.unidad || '') + ' ' + i.nombre) + ' · ' + dinero(i.importe) + '</p>'; });
+    h += '<div class="card !p-3 mb-2">' +
+      '<div class="flex items-start justify-between gap-2"><div class="min-w-0">' +
+      '<p class="text-sm font-medium">' + esc(f.concepto) + ' ' + enlaceVenta(f.numero, f.ver, f.venta_id) + '</p>' +
+      '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(f.fecha) + (f.tienda ? ' · ' + esc(f.tienda) : '') + '</p></div>' +
+      '<div class="text-right flex-shrink-0"><p class="font-mono text-sm font-semibold" style="color:' + (abono ? 'var(--green)' : 'inherit') + '">' + (abono ? '−' + dinero(f.abono) : '+' + dinero(f.cargo)) + '</p>' +
+      '<p class="text-[11px]" style="color:var(--ink-soft)">Saldo ' + dinero(f.saldo) + '</p></div></div>' +
+      (f.detalle ? '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(f.detalle) + '</p>' : '') + items + '</div>';
+  });
+  h += '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total a pagar</span><span class="font-mono text-lg">' + dinero(c.saldo) + '</span></div>';
+  return h;
+}
+
+function pintarAbonos(lista) {
+  if (!lista.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Este cliente no ha hecho abonos.</p>';
+  let total = 0, h = '';
+  lista.forEach(function (a) {
+    total += Number(a.monto);
+    let apl = '', suma = 0;
+    a.aplicado.forEach(function (x) {
+      suma += Number(x.monto);
+      const esSaldo = x.saldo_id && !x.venta_id;
+      apl += '<p class="text-xs">' + enlaceVenta(esSaldo ? (x.saldo_numero || 'SA') : (x.numero_factura || 'Factura'), x.ver, x.venta_id) + ' <span style="color:var(--ink-soft)">' + dinero(x.monto) + '</span></p>';
+    });
+    const resto = Math.round((Number(a.monto) - suma) * 100) / 100;
+    if (resto > 0.004) apl += '<p class="text-xs font-semibold" style="color:var(--orange)">Devuelto al cliente ' + dinero(resto) + '</p>';
+    const foto = a.foto ? ' <a href="/m/api/cobro/' + Number(a.cobro_id) + '/comprobante?v=' + encodeURIComponent(a.foto) + '" target="_blank" rel="noopener">📎</a>' : '';
+    h += '<div class="card !p-3">' +
+      '<div class="flex items-start justify-between gap-2"><div><p class="text-sm font-medium">' + esc(a.numero) + foto + '</p>' +
+      '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(a.fecha) + ' · ' + esc(a.forma_pago) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
+      '<p class="font-mono text-sm font-semibold" style="color:var(--green)">' + dinero(a.monto) + '</p></div>' +
+      (apl ? '<div class="mt-1">' + apl + '</div>' : '') +
+      '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(a.tienda || '') + (a.registro ? ' · ' + esc(a.registro) : '') + '</p></div>';
+  });
+  return h + '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total abonado (' + lista.length + ')</span><span class="font-mono" style="color:var(--green)">' + dinero(total) + '</span></div>';
 }
 
 function fechaCorta(f) {
