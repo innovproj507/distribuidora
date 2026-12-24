@@ -111,7 +111,30 @@ class ClienteController extends BaseController
             'saldosAnteriores' => \App\Libraries\SaldoAnteriorService::delCliente($clienteId, (int) $this->empresaId()),
             'cuaderno'      => \App\Libraries\EstadoCuenta::cuaderno($clienteId, (int) $this->empresaId()),
             'abonos'        => \App\Libraries\EstadoCuenta::abonos($clienteId, (int) $this->empresaId()),
+            'anulados'      => \App\Libraries\EstadoCuenta::abonosAnulados($clienteId, (int) $this->empresaId()),
         ]);
+    }
+
+    /** POST /clientes/abonos/{id}/anular — ver CobroService::anular(). */
+    public function anularAbono(int $cobroId)
+    {
+        $motivo    = \App\Libraries\CobroService::motivoAnulacion($this->request->getPost('motivo'), $this->request->getPost('motivo_otro'));
+        $clienteId = \App\Libraries\CobroService::clienteDeCobro($cobroId);
+        $ctx       = [
+            'empresa_id' => (int) $this->empresaId(),
+            'cliente_id' => $clienteId,
+            'sucursales' => array_column(\App\Libraries\SucursalService::disponibles((int) $this->empresaId()), 'sucursal_id'),
+        ];
+        try {
+            Db::begin();
+            $r = \App\Libraries\CobroService::anular($cobroId, $motivo, $ctx);
+            Db::commit();
+            $this->success("Abono {$r['numero']} anulado. El cliente ahora debe $" . number_format($r['saldo'], 2) . '.');
+        } catch (\Throwable $e) {
+            Db::rollback();
+            $this->error($e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo anular el abono.');
+        }
+        return redirect()->to($clienteId ? "/clientes/{$clienteId}?tab=abonos" : '/clientes');
     }
 
     public function editar(int $clienteId)

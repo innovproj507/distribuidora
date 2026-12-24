@@ -1,6 +1,8 @@
 <?php
-/** Pestaña "Abonos" del cliente: todos sus cobros, más reciente arriba. Recibe $abonos y $sucursalActiva. */
+/** Pestaña "Abonos" del cliente: todos sus cobros, más reciente arriba. Recibe $abonos, $anulados y $sucursalActiva. */
 $abonos = $abonos ?? [];
+$anulados = $anulados ?? [];
+$puedeAnular = \App\Libraries\Auth::can('cobros.anular');
 $sucursalActiva = (int) ($sucursalActiva ?? 0);
 $dinero = fn ($n) => '$' . number_format((float) $n, 2);
 $colorForma = ['EFECTIVO' => 'bg-emerald-500', 'YAPPY' => 'bg-sky-500', 'TRANSFERENCIA' => 'bg-indigo-500', 'TARJETA' => 'bg-violet-500', 'CHEQUE' => 'bg-amber-500'];
@@ -31,10 +33,14 @@ $aplicadoHtml = function (array $ab) use ($sucursalActiva, $dinero): string {
 $comprobanteHtml = fn (array $ab): string => !empty($ab['comprobante'])
     ? '<a href="/m/api/cobro/' . (int) $ab['cobro_id'] . '/comprobante" target="_blank" rel="noopener" class="text-sky-600 hover:text-sky-700" title="Ver comprobante">📎</a>'
     : '<span class="text-gray-300">—</span>';
+$botonAnular = fn (array $ab): string => '<button type="button" onclick="abrirAnularAbono(this)" data-abono="'
+    . esc(json_encode(\App\Libraries\EstadoCuenta::datosAnular($ab), JSON_UNESCAPED_UNICODE), 'attr')
+    . '" class="text-xs text-red-500 hover:text-red-700 font-semibold">Anular</button>';
+$anuladoTxt = fn (array $a): string => 'Anulado ' . date('d/m/Y', strtotime($a['anulado_en'])) . ' por ' . ($a['anulo'] ?? '—') . ': ' . $a['motivo'];
 ?>
-<?php if (empty($abonos)): ?>
+<?php if (empty($abonos) && empty($anulados)): ?>
 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-10 text-center text-sm text-gray-400">Este cliente no ha hecho abonos</div>
-<?php else: ?>
+<?php elseif (!empty($abonos)): ?>
 <!-- Escritorio -->
 <div class="hidden sm:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
@@ -48,6 +54,7 @@ $comprobanteHtml = fn (array $ab): string => !empty($ab['comprobante'])
                 <th class="px-5 py-3.5 bg-gray-50/80">Tienda</th>
                 <th class="px-5 py-3.5 bg-gray-50/80">Registró</th>
                 <th class="px-5 py-3.5 bg-gray-50/80 text-center">Comprobante</th>
+                <?php if ($puedeAnular): ?><th class="px-5 py-3.5 bg-gray-50/80"></th><?php endif; ?>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
@@ -64,6 +71,7 @@ $comprobanteHtml = fn (array $ab): string => !empty($ab['comprobante'])
                 <td class="px-5 py-3 text-xs text-gray-500"><?= esc($ab['tienda'] ?? '') ?></td>
                 <td class="px-5 py-3 text-xs text-gray-500"><?= esc($ab['registro'] ?? '') ?></td>
                 <td class="px-5 py-3 text-center"><?= $comprobanteHtml($ab) ?></td>
+                <?php if ($puedeAnular): ?><td class="px-5 py-3 text-right"><?= $botonAnular($ab) ?></td><?php endif; ?>
             </tr>
             <?php endforeach; ?>
         </tbody>
@@ -71,7 +79,7 @@ $comprobanteHtml = fn (array $ab): string => !empty($ab['comprobante'])
             <tr class="bg-gray-50/80 font-bold">
                 <td class="px-5 py-3" colspan="2">Total abonado (<?= count($abonos) ?>)</td>
                 <td class="px-5 py-3 text-right text-emerald-600"><?= $dinero($totalAbonado) ?></td>
-                <td colspan="5"></td>
+                <td colspan="<?= $puedeAnular ? 6 : 5 ?>"></td>
             </tr>
         </tfoot>
     </table>
@@ -97,11 +105,28 @@ $comprobanteHtml = fn (array $ab): string => !empty($ab['comprobante'])
             <span><?= esc($ab['tienda'] ?? '') ?> · <?= esc($ab['registro'] ?? '') ?></span>
             <?= $comprobanteHtml($ab) ?>
         </div>
+        <?php if ($puedeAnular): ?><div class="mt-2 text-right"><?= $botonAnular($ab) ?></div><?php endif; ?>
     </div>
     <?php endforeach; ?>
     <div class="bg-gray-50 rounded-2xl border border-gray-100 p-4 flex justify-between font-bold">
         <span>Total abonado (<?= count($abonos) ?>)</span>
         <span class="text-emerald-600"><?= $dinero(array_sum(array_column($abonos, 'monto'))) ?></span>
     </div>
+</div>
+<?php endif; ?>
+
+<?php if (!empty($anulados)): ?>
+<!-- Anulados: solo constancia, no suman ni cuentan -->
+<div class="bg-white rounded-2xl border border-gray-100 shadow-sm mt-4 divide-y divide-gray-50">
+    <div class="px-5 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider">Abonos anulados</div>
+    <?php foreach ($anulados as $an): ?>
+    <div class="px-5 py-3 text-gray-400">
+        <div class="flex flex-wrap justify-between gap-2 text-sm line-through">
+            <span><b><?= esc($an['numero']) ?></b> · <?= esc(date('d/m/Y H:i', strtotime($an['fecha']))) ?> · <?= esc($an['forma_pago']) ?><?= !empty($an['referencia']) ? ' · ' . esc($an['referencia']) : '' ?> · <?= esc($an['tienda'] ?? '') ?></span>
+            <span class="font-bold"><?= $dinero($an['monto']) ?></span>
+        </div>
+        <div class="text-xs mt-0.5"><?= esc($anuladoTxt($an)) ?></div>
+    </div>
+    <?php endforeach; ?>
 </div>
 <?php endif; ?>

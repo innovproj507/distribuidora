@@ -227,6 +227,7 @@ $bc = match($venta['estado']) {
             <tr class="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <th class="px-6 py-2">Recibo</th><th class="px-6 py-2">Fecha</th><th class="px-6 py-2">Forma de pago</th>
                 <th class="px-6 py-2">Referencia / notas</th><th class="px-6 py-2">Cobró</th><th class="px-6 py-2 text-right">Monto</th>
+                <?php if (!empty($anulables)): ?><th class="px-6 py-2"></th><?php endif; ?>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
@@ -251,12 +252,21 @@ $bc = match($venta['estado']) {
                 </td>
                 <td class="px-6 py-2 text-gray-600"><?= esc($a['usuario'] ?? '') ?></td>
                 <td class="px-6 py-2 text-right font-semibold">$<?= number_format((float) $a['monto'], 2) ?></td>
+                <?php if (!empty($anulables)): ?>
+                <td class="px-6 py-2 text-right">
+                    <?php if (isset($anulables[(int) $a['cobro_id']])): ?>
+                    <button type="button" onclick="abrirAnularAbono(this)" data-abono="<?= esc(json_encode($anulables[(int) $a['cobro_id']], JSON_UNESCAPED_UNICODE), 'attr') ?>" class="text-xs text-red-500 hover:text-red-700 font-semibold">Anular</button>
+                    <?php endif; ?>
+                </td>
+                <?php endif; ?>
             </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
 </div>
 <?php endif; ?>
+
+<?php if (!empty($anulables)) echo view('clientes/_anular_abono'); ?>
 
 <!-- Modal Registrar Pago -->
 <div id="modal-pagar" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">

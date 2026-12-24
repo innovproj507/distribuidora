@@ -79,7 +79,7 @@
 </div>
 
 <!-- Tabs -->
-<div x-data="{ tab: 'estado' }">
+<div x-data="{ tab: new URLSearchParams(location.search).get('tab') === 'abonos' ? 'abonos' : 'estado' }">
     <div class="flex flex-wrap gap-1 mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm p-1 w-fit max-w-full">
         <button @click="tab='estado'" :class="tab==='estado' ? 'bg-sky-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition">
@@ -216,7 +216,7 @@
 
     <!-- Abonos del cliente -->
     <div x-show="tab==='abonos'" x-cloak>
-        <?= view('clientes/_abonos', ['abonos' => $abonos ?? [], 'sucursalActiva' => (int) ($sucursal_actual['sucursal_id'] ?? 0)]) ?>
+        <?= view('clientes/_abonos', ['abonos' => $abonos ?? [], 'anulados' => $anulados ?? [], 'sucursalActiva' => (int) ($sucursal_actual['sucursal_id'] ?? 0)]) ?>
     </div>
 
     <!-- Direcciones -->
@@ -252,6 +252,8 @@
         </div>
     </div>
 </div>
+
+<?php if (\App\Libraries\Auth::can('cobros.anular')) echo view('clientes/_anular_abono'); ?>
 
 <!-- Estado de cuenta por WhatsApp: vista previa del mensaje antes de enviarlo -->
 <div id="modal-estado" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

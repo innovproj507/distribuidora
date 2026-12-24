@@ -366,7 +366,16 @@ class VentaController extends BaseController
         $repetido = session()->get('abono_repetido');
         session()->remove('abono_repetido');
 
+        // Para "Anular abono" hace falta el recibo completo (puede estar repartido en varias facturas)
+        $anulables = [];
+        if (Auth::can('cobros.anular') && $venta['cliente_id']) {
+            foreach (\App\Libraries\EstadoCuenta::abonos((int) $venta['cliente_id'], (int) $this->empresaId()) as $ab) {
+                $anulables[(int) $ab['cobro_id']] = \App\Libraries\EstadoCuenta::datosAnular($ab);
+            }
+        }
+
         return $this->render('ventas.detalle', [
+            'anulables'     => $anulables,
             'abono_repetido' => $repetido && (int) $repetido['venta_id'] === $ventaId ? $repetido : null,
             'page_title'    => 'Venta ' . $venta['numero_factura'],
             'page_subtitle' => 'Detalle de la venta',

@@ -56,15 +56,15 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
         'dias'       => (int) $c['dias_credito'],
     ];
   ?>
-    <button type="button" onclick='verCliente(<?= json_encode($datos, JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
-            class="card text-left flex items-center gap-3 !p-3 cliente-card" data-busqueda="<?= esc($busqueda) ?>" data-saldo="<?= $saldo ?>" data-excedido="<?= $saldo > (float) $c['limite_credito'] ? 1 : 0 ?>">
+    <button type="button" onclick='verCliente(<?= json_encode($datos, JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' data-id="<?= (int) $c['cliente_id'] ?>"
+            class="card text-left flex items-center gap-3 !p-3 cliente-card" data-busqueda="<?= esc($busqueda) ?>" data-saldo="<?= $saldo ?>" data-excedido="<?= $saldo > (float) $c['limite_credito'] ? 1 : 0 ?>" data-limite="<?= (float) $c['limite_credito'] ?>">
       <div class="badge-icon text-lg" style="background:var(--navy-light)">👤</div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium truncate"><?= esc($c['nombre']) ?></p>
         <p class="text-xs truncate" style="color:var(--ink-soft)"><?= esc($c['telefono'] ?: 'Sin teléfono') ?><?= $c['codigo'] ? ' · ' . esc($c['codigo']) : '' ?></p>
       </div>
       <?php if ($saldo > 0): ?>
-        <span class="font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0" style="background:var(--orange-light); color:var(--orange)"><?= '$' . number_format($saldo, 2) ?></span>
+        <span class="cli-saldo font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0" style="background:var(--orange-light); color:var(--orange)"><?= '$' . number_format($saldo, 2) ?></span>
       <?php endif; ?>
     </button>
   <?php endforeach; ?>
@@ -111,6 +111,33 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
   <a id="det-web" href="#" class="block text-center text-xs py-2" style="color:var(--ink-soft)">Abrir en la versión web</a>
   <?php endif; ?>
 </div>
+
+<?php if (\App\Libraries\Auth::can('cobros.anular')): ?>
+<!-- Sheet: anular abono (queda encima de la ficha) -->
+<div id="sheet-anular" class="sheet" style="transform:translateY(110%)">
+  <div class="sheet-handle"></div>
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="font-head text-lg font-semibold">Anular abono <span id="an-numero"></span></h2>
+    <button type="button" onclick="cerrarSheet('sheet-anular')" class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style="background:var(--navy-light); color:var(--navy)">✕</button>
+  </div>
+  <div style="max-height:62vh; overflow-y:auto">
+    <p class="text-sm mb-2"><b id="an-monto" class="font-mono"></b> · <span id="an-forma"></span></p>
+    <p class="text-[11px] uppercase font-bold" style="color:var(--ink-soft)">Aplicado a</p>
+    <div id="an-aplicado" class="text-xs mb-3"></div>
+    <p class="text-sm font-semibold mb-2" id="an-efecto" style="color:var(--red)"></p>
+    <p class="text-sm mb-2" id="an-efectivo" style="color:var(--orange); display:none">Si ese dinero sí entró, devuélvelo o no anules.</p>
+    <p class="text-sm mb-2" id="an-parcial" style="color:var(--orange); display:none">No se puede anular: parte de este abono ya se le devolvió al cliente por una devolución de producto.</p>
+    <p class="field-label">Motivo</p>
+    <?php foreach (['Está repetido', 'Monto equivocado', 'Cliente equivocado', 'El pago no llegó', 'Otro'] as $motivo): ?>
+    <label class="flex items-center gap-2 text-sm py-1.5">
+      <input type="radio" name="an-motivo" value="<?= esc($motivo, 'attr') ?>" onchange="motivoAnular()"> <?= esc($motivo) ?>
+    </label>
+    <?php endforeach; ?>
+    <input class="field-input mt-1" style="font-family:'Inter'; display:none" id="an-otro" maxlength="255" placeholder="Escribe el motivo">
+    <button type="button" id="an-boton" onclick="guardarAnulacion()" class="block w-full py-3 rounded-xl font-semibold text-center text-white mt-3" style="background:var(--red)">Anular abono</button>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php if ($puedeCrear): ?>
 <!-- Sheet: nuevo cliente -->
@@ -171,8 +198,19 @@ async function enviarEstadoCuenta(id) {
   } catch (e) { toast(e.message, 'error'); }
 }
 
+// Saldos que cambiaron en esta pantalla (la tarjeta de la lista trae el que había al cargar)
+const saldosNuevos = {};
+let limiteVisto = 0;
+
+function ponerSaldoFicha(saldo) {
+  document.getElementById('det-saldo').textContent = dinero(saldo);
+  document.getElementById('det-disponible').textContent = limiteVisto > 0 ? dinero(Math.max(0, limiteVisto - saldo)) : 'Sin crédito';
+}
+
 function verCliente(c) {
   clienteVisto = c.id;
+  limiteVisto = c.limite;
+  if (c.id in saldosNuevos) c.saldo = saldosNuevos[c.id];
   document.getElementById('det-nombre').textContent = c.nombre;
   document.getElementById('det-codigo').textContent = c.codigo || '—';
   const tel = document.getElementById('det-telefono');
@@ -180,8 +218,7 @@ function verCliente(c) {
   if (c.telefono) { tel.href = 'tel:' + c.telefono.replace(/[^0-9+]/g, ''); } else { tel.removeAttribute('href'); }
   document.getElementById('det-ruc').textContent = c.ruc || '—';
   document.getElementById('det-email').textContent = c.email || '—';
-  document.getElementById('det-saldo').textContent = dinero(c.saldo);
-  document.getElementById('det-disponible').textContent = c.limite > 0 ? dinero(Math.max(0, c.limite - c.saldo)) : 'Sin crédito';
+  ponerSaldoFicha(c.saldo);
   const web = document.getElementById('det-web');
   if (web) web.href = '/clientes/' + c.id;
   document.getElementById('det-cobrar').style.display = 'none';
@@ -218,7 +255,7 @@ async function cargarCuaderno(id, t) {
   }
   if (cuadernoDatos.id !== id) return;
   document.getElementById('det-cuaderno').innerHTML = pintarCuaderno(cuadernoDatos.d.cuaderno);
-  document.getElementById('det-abonos').innerHTML = pintarAbonos(cuadernoDatos.d.abonos);
+  document.getElementById('det-abonos').innerHTML = pintarAbonos(cuadernoDatos.d.abonos, cuadernoDatos.d.anulados || []);
 }
 
 function enlaceVenta(texto, ver, ventaId) {
@@ -247,8 +284,8 @@ function pintarCuaderno(c) {
   return h;
 }
 
-function pintarAbonos(lista) {
-  if (!lista.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Este cliente no ha hecho abonos.</p>';
+function pintarAbonos(lista, anulados) {
+  if (!lista.length && !anulados.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Este cliente no ha hecho abonos.</p>';
   let total = 0, h = '';
   lista.forEach(function (a) {
     total += Number(a.monto);
@@ -266,9 +303,98 @@ function pintarAbonos(lista) {
       '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(a.fecha) + ' · ' + esc(a.forma_pago) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
       '<p class="font-mono text-sm font-semibold" style="color:var(--green)">' + dinero(a.monto) + '</p></div>' +
       (apl ? '<div class="mt-1">' + apl + '</div>' : '') +
-      '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(a.tienda || '') + (a.registro ? ' · ' + esc(a.registro) : '') + '</p></div>';
+      '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(a.tienda || '') + (a.registro ? ' · ' + esc(a.registro) : '') + '</p>' +
+      (a.anular ? '<button type="button" class="block ml-auto text-xs font-semibold mt-1 px-2 py-1" style="color:var(--red)" onclick="abrirAnular(' + Number(a.cobro_id) + ')">Anular</button>' : '') +
+      '</div>';
   });
-  return h + '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total abonado (' + lista.length + ')</span><span class="font-mono" style="color:var(--green)">' + dinero(total) + '</span></div>';
+  if (lista.length) h += '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total abonado (' + lista.length + ')</span><span class="font-mono" style="color:var(--green)">' + dinero(total) + '</span></div>';
+  // Anulados: solo constancia, no suman ni cuentan
+  if (anulados.length) h += '<p class="text-[11px] uppercase font-bold mt-2" style="color:var(--ink-soft)">Abonos anulados</p>';
+  anulados.forEach(function (a) {
+    h += '<div class="card !p-3 opacity-60" style="color:var(--ink-soft)">' +
+      '<div class="flex items-start justify-between gap-2" style="text-decoration:line-through"><div><p class="text-sm font-medium">' + esc(a.numero) + '</p>' +
+      '<p class="text-xs">' + fechaCorta(a.fecha) + ' · ' + esc(a.forma_pago) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
+      '<p class="font-mono text-sm font-semibold">' + dinero(a.monto) + '</p></div>' +
+      '<p class="text-[11px] mt-1">Anulado ' + fechaCorta(a.anulado_en) + ' por ' + esc(a.anulo || '—') + ': ' + esc(a.motivo) + '</p></div>';
+  });
+  return h;
+}
+
+// Anular abono (solo gerente; el botón sale cuando el servidor manda "anular")
+let abonoPorAnular = null;
+function abrirAnular(cobroId) {
+  const abono = ((cuadernoDatos && cuadernoDatos.d.abonos) || []).find(function (a) { return Number(a.cobro_id) === cobroId; });
+  if (!abono || !abono.anular) return;
+  const a = abonoPorAnular = abono.anular;
+  const $ = function (id) { return document.getElementById(id); };
+  $('an-numero').textContent = a.numero;
+  $('an-monto').textContent = dinero(a.monto);
+  $('an-forma').textContent = a.forma;
+  $('an-aplicado').innerHTML = a.aplicado.map(function (x) { return '<p>' + esc(x.numero) + ' — ' + dinero(x.monto) + '</p>'; }).join('');
+  $('an-efecto').textContent = a.parcial ? '' : 'El cliente volverá a deber ' + dinero(a.monto) + '.';
+  $('an-efectivo').style.display = a.forma === 'EFECTIVO' && !a.parcial ? 'block' : 'none';
+  $('an-parcial').style.display = a.parcial ? 'block' : 'none';
+  document.querySelectorAll('input[name="an-motivo"]').forEach(function (r) { r.checked = false; });
+  $('an-otro').value = '';
+  motivoAnular();
+  $('an-boton').disabled = a.parcial;
+  $('an-boton').style.opacity = a.parcial ? .4 : 1;
+  $('an-boton').textContent = 'Anular abono';
+  abrirSheet('sheet-anular');
+}
+
+function motivoAnular() {
+  const elegido = document.querySelector('input[name="an-motivo"]:checked');
+  document.getElementById('an-otro').style.display = elegido && elegido.value === 'Otro' ? 'block' : 'none';
+}
+
+let anulando = false;
+async function guardarAnulacion() {
+  if (anulando || !abonoPorAnular) return;
+  const elegido = document.querySelector('input[name="an-motivo"]:checked');
+  const otro = document.getElementById('an-otro').value.trim();
+  const motivo = elegido ? elegido.value : '';
+  if (!motivo || (motivo === 'Otro' && otro.length < 3)) { toast('Elige o escribe el motivo.', 'error'); return; }
+  const boton = document.getElementById('an-boton');
+  const cliente = clienteVisto;
+  anulando = true;
+  boton.disabled = true;
+  boton.textContent = 'Anulando…';
+  try {
+    const r = await api('/m/api/cobro/' + Number(abonoPorAnular.id) + '/anular', { method: 'POST', body: { motivo: motivo, motivo_otro: otro } });
+    toast(r.mensaje);
+    cerrarSheet('sheet-anular');
+    actualizarSaldo(cliente, Number(r.saldo));
+  } catch (e) {
+    toast(e.message, 'error');
+    boton.disabled = false;
+    boton.textContent = 'Anular abono';
+  }
+  anulando = false;
+}
+
+// Tras anular: ficha (saldo, historial, abonos) y la tarjeta de la lista
+function actualizarSaldo(id, saldo) {
+  saldosNuevos[id] = saldo;
+  const tarjeta = document.querySelector('.cliente-card[data-id="' + Number(id) + '"]');
+  if (tarjeta) {
+    tarjeta.dataset.saldo = saldo;
+    tarjeta.dataset.excedido = saldo > Number(tarjeta.dataset.limite) ? '1' : '0';
+    let marca = tarjeta.querySelector('.cli-saldo');
+    if (!marca) {
+      marca = document.createElement('span');
+      marca.className = 'cli-saldo font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0';
+      marca.style.cssText = 'background:var(--orange-light); color:var(--orange)';
+      tarjeta.appendChild(marca);
+    }
+    marca.textContent = dinero(saldo);
+    marca.style.display = saldo > 0 ? '' : 'none';
+  }
+  if (clienteVisto !== id) return;
+  ponerSaldoFicha(saldo);
+  cuadernoDatos = null;
+  cargarHistorial(id);
+  cargarCuaderno(id, 'abonos');
 }
 
 function fechaCorta(f) {

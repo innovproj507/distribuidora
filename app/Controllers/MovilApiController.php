@@ -701,7 +701,36 @@ class MovilApiController extends BaseController
             unset($x);
         }
         unset($a);
-        return $this->json(['cuaderno' => $cuaderno, 'abonos' => $abonos]);
+        foreach ($abonos as &$a) {
+            $a['anular'] = Auth::can('cobros.anular') ? \App\Libraries\EstadoCuenta::datosAnular($a) : null;
+        }
+        unset($a);
+        return $this->json([
+            'cuaderno' => $cuaderno,
+            'abonos'   => $abonos,
+            'anulados' => \App\Libraries\EstadoCuenta::abonosAnulados($id, $empresa),
+        ]);
+    }
+
+    /** POST /m/api/cobro/{id}/anular {motivo, motivo_otro?} — ver CobroService::anular(). */
+    public function anularCobro(int $id)
+    {
+        $d      = $this->jsonInput();
+        $motivo = \App\Libraries\CobroService::motivoAnulacion($d['motivo'] ?? '', $d['motivo_otro'] ?? '');
+        $ctx    = [
+            'empresa_id' => (int) $this->empresaId(),
+            'cliente_id' => \App\Libraries\CobroService::clienteDeCobro($id),
+            'sucursales' => array_column(\App\Libraries\SucursalService::disponibles((int) $this->empresaId()), 'sucursal_id'),
+        ];
+        try {
+            Db::begin();
+            $r = \App\Libraries\CobroService::anular($id, $motivo, $ctx);
+            Db::commit();
+        } catch (\Throwable $e) {
+            Db::rollback();
+            return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo anular el abono.'], 422);
+        }
+        return $this->json(['success' => true, 'mensaje' => "Abono {$r['numero']} anulado."] + $r);
     }
 
     /**

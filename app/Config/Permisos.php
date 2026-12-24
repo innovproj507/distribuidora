@@ -207,6 +207,8 @@ class Permisos extends BaseConfig
             'gastos.ver',
             'gastos.crear',
             'gastos.gestionar',
+            // Anular un abono (cobro) de cliente: solo gerente
+            'cobros.anular',
         ],
 
         'auditor' => [

@@ -40,6 +40,7 @@ $routes->group('m', ['filter' => ['movilauth', 'sucursal']], static function ($r
     $routes->get('api/cliente/(:num)/cuaderno', 'MovilApiController::clienteCuaderno/$1');
     $routes->get('api/cliente/(:num)/estado-cuenta', 'MovilApiController::estadoCuenta/$1');
     $routes->post('api/cobro', 'MovilApiController::crearCobro');
+    $routes->post('api/cobro/(:num)/anular', 'MovilApiController::anularCobro/$1', ['filter' => 'permiso:cobros.anular']);
     $routes->post('api/cobro/(:num)/comprobante', 'MovilApiController::subirComprobanteCobro/$1');
     $routes->get('api/cobro/(:num)/comprobante', 'MovilApiController::verComprobanteCobro/$1');
     $routes->post('api/producto/(:num)/presentacion', 'MovilApiController::agregarPresentacion/$1');

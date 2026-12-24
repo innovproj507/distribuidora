@@ -211,6 +211,35 @@ final class CajaService
     }
 
     /**
+     * Saca un abono anulado del arqueo guardado de una caja ya cerrada: baja lo esperado y recalcula
+     * la diferencia. Lo declarado (contado) no se toca. Con la caja abierta no hace nada: el resumen
+     * se calcula en vivo. Se llama dentro de la transacción; bloquea la caja igual que cerrar().
+     */
+    public static function descontarAbonoAnulado(int $cajaId, string $forma, float $monto, string $nota): void
+    {
+        $caja = Db::row("SELECT * FROM cajas WHERE caja_id = ? FOR UPDATE", [$cajaId]);
+        if (!$caja || $caja['estado'] !== 'cerrada') {
+            return;
+        }
+        $forma  = strtoupper($forma);
+        $arqueo = json_decode((string) $caja['arqueo'], true) ?: [];
+        $cambio = ['notas_cierre' => trim((string) $caja['notas_cierre'] . ' | ' . $nota, ' |')];
+        if (isset($arqueo['formas'][$forma])) {
+            $fila = $arqueo['formas'][$forma];
+            $fila['esperado']   = round((float) $fila['esperado'] - $monto, 2);
+            $fila['diferencia'] = round((float) $fila['declarado'] - $fila['esperado'], 2);
+            $arqueo['formas'][$forma] = $fila;
+            $cambio['arqueo'] = json_encode($arqueo, JSON_UNESCAPED_UNICODE);
+        }
+        if ($forma === 'EFECTIVO' && $caja['efectivo_esperado'] !== null) {
+            $esperado = round((float) $caja['efectivo_esperado'] - $monto, 2);
+            $cambio['efectivo_esperado']   = $esperado;
+            $cambio['diferencia_efectivo'] = round((float) $caja['efectivo_contado'] - $esperado, 2);
+        }
+        Db::update('cajas', $cambio, ['caja_id' => $cajaId]);
+    }
+
+    /**
      * Cierra la caja con lo declarado por forma de pago. El efectivo puede venir como conteo de
      * billetes ($billetes: denominación => cantidad) o como monto directo en $declarado['EFECTIVO'].
      *

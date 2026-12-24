@@ -100,7 +100,7 @@ final class CobroService
             throw new \RuntimeException('El abono ($' . number_format($monto, 2) . ') es mayor que lo pendiente ($' . number_format($deuda, 2) . ').');
         }
 
-        $cobroId = Db::insert('cobros', [
+        $datos = [
             'empresa_id'  => $ctx['empresa_id'],
             'sucursal_id' => $ctx['sucursal_id'],
             'cliente_id'  => $clienteId,
@@ -111,7 +111,15 @@ final class CobroService
             'usuario_id'  => Auth::id(),
             // El abono entra en la caja abierta de quien cobra (si tiene una)
             'caja_id'     => CajaService::abiertaId(isset($ctx['sucursal_id']) ? (int) $ctx['sucursal_id'] : null),
-        ]);
+        ];
+        $cobroId = Db::insert('cobros', $datos);
+        // Un recibo anulado nunca se reutiliza: los cobros anulados se borran de la tabla y, según la
+        // versión de MySQL, al reiniciar el servidor el contador puede volver atrás.
+        $piso = (int) Db::value("SELECT COALESCE(MAX(cobro_id), 0) FROM cobros_anulados");
+        if ($cobroId <= $piso) {
+            Db::query("DELETE FROM cobros WHERE cobro_id = ?", [$cobroId]);
+            $cobroId = Db::insert('cobros', ['cobro_id' => $piso + 1] + $datos);
+        }
         $numero = 'REC-' . str_pad((string) $cobroId, 6, '0', STR_PAD_LEFT);
         Db::update('cobros', ['numero' => $numero], ['cobro_id' => $cobroId]);
 
@@ -144,6 +152,139 @@ final class CobroService
         $saldo = (float) Db::value("SELECT saldo_pendiente FROM clientes WHERE cliente_id = ?", [$clienteId]);
 
         return ['cobro_id' => $cobroId, 'numero' => $numero, 'monto' => $monto, 'aplicado' => $aplicado, 'saldo' => $saldo];
+    }
+
+    /** Cliente de un cobro (vigente o anulado). Se lee antes de abrir la transacción de anular(). */
+    public static function clienteDeCobro(int $cobroId): ?int
+    {
+        return ((int) Db::value(
+            "SELECT cliente_id FROM cobros WHERE cobro_id = ? UNION ALL SELECT cliente_id FROM cobros_anulados WHERE cobro_id = ? LIMIT 1",
+            [$cobroId, $cobroId]
+        )) ?: null;
+    }
+
+    /** Motivo elegido en pantalla: uno de los rápidos, o el texto escrito si se eligió "Otro". */
+    public static function motivoAnulacion(mixed $motivo, mixed $otro): string
+    {
+        $motivo = trim((string) $motivo);
+        return $motivo === 'Otro' ? trim((string) $otro) : $motivo;
+    }
+
+    /**
+     * Anula un abono: lo copia a cobros_anulados, borra sus filas y devuelve la deuda a las facturas y
+     * saldos anteriores donde estaba aplicado. El llamador abre y cierra la transacción.
+     *
+     * @param array $ctx empresa_id, sucursales (ids a los que el usuario tiene acceso) y cliente_id
+     *                   (clienteDeCobro(), leído antes de abrir la transacción)
+     * @return array{cobro_id:int, numero:string, monto:float, cliente_id:int, saldo_antes:float, saldo:float}
+     */
+    public static function anular(int $cobroId, string $motivo, array $ctx): array
+    {
+        $motivo = mb_substr(trim($motivo), 0, 255);
+        if (mb_strlen($motivo) < 3) {
+            throw new \RuntimeException('Escribe el motivo de la anulación.');
+        }
+
+        // Mismo orden de bloqueo que registrar(): primero el cliente, después el cobro
+        $clienteId = array_key_exists('cliente_id', $ctx) ? $ctx['cliente_id'] : self::clienteDeCobro($cobroId);
+        $cliente   = $clienteId
+            ? Db::row("SELECT cliente_id, saldo_pendiente FROM clientes WHERE cliente_id = ? AND empresa_id = ? FOR UPDATE", [$clienteId, $ctx['empresa_id']])
+            : null;
+        $c = Db::row("SELECT * FROM cobros WHERE cobro_id = ? AND empresa_id = ? FOR UPDATE", [$cobroId, $ctx['empresa_id']]);
+        if (!$c) {
+            if (Db::value("SELECT id FROM cobros_anulados WHERE cobro_id = ? AND empresa_id = ?", [$cobroId, $ctx['empresa_id']])) {
+                throw new \RuntimeException('Este abono ya fue anulado.');
+            }
+            throw new \RuntimeException('Abono no encontrado.');
+        }
+        if (!$cliente || (int) $c['cliente_id'] !== (int) $clienteId) {
+            throw new \RuntimeException('Cliente del abono no encontrado.');
+        }
+        if (!in_array((int) $c['sucursal_id'], array_map('intval', $ctx['sucursales']), true)) {
+            throw new \RuntimeException('No tienes acceso a la tienda donde se registró este abono.');
+        }
+
+        $filas = Db::all(
+            "SELECT cv.venta_id, cv.saldo_id, cv.monto, COALESCE(v.numero_factura, s.numero) AS numero
+             FROM cobros_ventas cv
+             LEFT JOIN ventas v ON v.venta_id = cv.venta_id
+             LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
+             WHERE cv.cobro_id = ? ORDER BY cv.id FOR UPDATE",
+            [$cobroId]
+        );
+        $monto    = round((float) $c['monto'], 2);
+        $aplicado = round(array_sum(array_map(fn ($f) => (float) $f['monto'], $filas)), 2);
+        if ($aplicado < $monto - 0.004) {
+            throw new \RuntimeException("No se puede anular {$c['numero']}: parte de ese abono (\$" . number_format($monto - $aplicado, 2)
+                . ') ya se le devolvió al cliente por una devolución de producto.');
+        }
+
+        $ahora = date('Y-m-d H:i:s');
+        Db::insert('cobros_anulados', [
+            'cobro_id'    => $cobroId,
+            'numero'      => $c['numero'],
+            'empresa_id'  => $c['empresa_id'],
+            'sucursal_id' => $c['sucursal_id'],
+            'cliente_id'  => $c['cliente_id'],
+            'monto'       => $monto,
+            'forma_pago'  => $c['forma_pago'],
+            'referencia'  => $c['referencia'],
+            'comprobante' => $c['comprobante'],
+            'notas'       => $c['notas'],
+            'usuario_id'  => $c['usuario_id'],
+            'caja_id'     => $c['caja_id'],
+            'fecha'       => $c['fecha'],
+            'aplicado'    => json_encode(array_map(fn ($f) => [
+                'venta_id' => $f['venta_id'] === null ? null : (int) $f['venta_id'],
+                'saldo_id' => $f['saldo_id'] === null ? null : (int) $f['saldo_id'],
+                'numero'   => $f['numero'],
+                'monto'    => round((float) $f['monto'], 2),
+            ], $filas), JSON_UNESCAPED_UNICODE),
+            'motivo'      => $motivo,
+            'anulado_por' => Auth::id(),
+            'anulado_en'  => $ahora,
+        ]);
+
+        if ($c['caja_id']) {
+            CajaService::descontarAbonoAnulado((int) $c['caja_id'], (string) $c['forma_pago'], $monto,
+                "Abono {$c['numero']} (\$" . number_format($monto, 2) . ') anulado el ' . date('d/m/Y') . ": {$motivo}");
+        }
+
+        Db::query("DELETE FROM cobros_ventas WHERE cobro_id = ?", [$cobroId]);
+        Db::query("DELETE FROM cobros WHERE cobro_id = ?", [$cobroId]);
+
+        // Lo que quedó debiendo vuelve a 'pendiente' (las anuladas no se tocan)
+        foreach ($filas as $f) {
+            if ($f['venta_id'] !== null) {
+                Db::query(
+                    "UPDATE ventas SET estado = 'pendiente' WHERE venta_id = ? AND estado = 'pagada'
+                     AND (SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = ? AND forma_pago = 'CREDITO')
+                       - (SELECT COALESCE(SUM(monto), 0) FROM cobros_ventas WHERE venta_id = ?) > 0.004",
+                    [$f['venta_id'], $f['venta_id'], $f['venta_id']]
+                );
+            } else {
+                Db::query(
+                    "UPDATE saldos_anteriores SET estado = 'pendiente' WHERE saldo_id = ? AND estado = 'pagada'
+                     AND monto - (SELECT COALESCE(SUM(monto), 0) FROM cobros_ventas WHERE saldo_id = ?) > 0.004",
+                    [$f['saldo_id'], $f['saldo_id']]
+                );
+            }
+        }
+
+        Db::query("UPDATE clientes SET saldo_pendiente = saldo_pendiente + ? WHERE cliente_id = ?", [$aplicado, $clienteId]);
+        $antes = round((float) $cliente['saldo_pendiente'], 2);
+        $saldo = round((float) Db::value("SELECT saldo_pendiente FROM clientes WHERE cliente_id = ?", [$clienteId]), 2);
+
+        AuditService::log('ventas.anular_cobro',
+            "Abono {$c['numero']} anulado: \$" . number_format($monto, 2) . " {$c['forma_pago']}. Motivo: {$motivo}. Saldo \$"
+            . number_format($antes, 2) . ' → $' . number_format($saldo, 2),
+            (int) $clienteId, 'cliente',
+            ['cobro_id' => $cobroId, 'numero' => $c['numero'], 'monto' => $monto, 'forma_pago' => $c['forma_pago'],
+             'motivo' => $motivo, 'saldo_antes' => $antes, 'saldo_despues' => $saldo],
+            (int) $ctx['empresa_id']);
+
+        return ['cobro_id' => $cobroId, 'numero' => (string) $c['numero'], 'monto' => $monto,
+            'cliente_id' => (int) $clienteId, 'saldo_antes' => $antes, 'saldo' => $saldo];
     }
 
     /** Lo ya abonado a una factura (para impedir anularla con cobros aplicados). */

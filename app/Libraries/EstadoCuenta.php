@@ -241,6 +241,45 @@ final class EstadoCuenta
         return $abonos;
     }
 
+    /** Abonos anulados del cliente, solo para mostrarlos tachados en la ficha (no suman en nada). */
+    public static function abonosAnulados(int $clienteId, int $empresa): array
+    {
+        return Db::all(
+            "SELECT a.cobro_id, a.numero, a.monto, a.forma_pago, a.referencia, a.fecha, a.motivo, a.anulado_en,
+                    b.nombre AS tienda, u.username AS registro, ua.username AS anulo
+             FROM cobros_anulados a
+             LEFT JOIN branches b ON b.sucursal_id = a.sucursal_id
+             LEFT JOIN users u ON u.id = a.usuario_id
+             LEFT JOIN users ua ON ua.id = a.anulado_por
+             WHERE a.cliente_id = ? AND a.empresa_id = ?
+             ORDER BY a.anulado_en DESC, a.id DESC",
+            [$clienteId, $empresa]
+        );
+    }
+
+    /** Lo que muestra la ventana "Anular abono" de un abono de abonos(). */
+    public static function datosAnular(array $ab): array
+    {
+        $aplicado = [];
+        $suma     = 0.0;
+        foreach ($ab['aplicado'] as $a) {
+            $suma      += (float) $a['monto'];
+            $aplicado[] = [
+                'numero' => $a['venta_id'] ? ($a['numero_factura'] ?? 'Factura') : ($a['saldo_numero'] ?? 'Saldo anterior'),
+                'monto'  => (float) $a['monto'],
+            ];
+        }
+        return [
+            'id'       => (int) $ab['cobro_id'],
+            'numero'   => (string) $ab['numero'],
+            'monto'    => (float) $ab['monto'],
+            'forma'    => (string) $ab['forma_pago'],
+            'aplicado' => $aplicado,
+            // Parte ya devuelta al cliente por una devolución: no se puede anular
+            'parcial'  => $suma < (float) $ab['monto'] - 0.004,
+        ];
+    }
+
     public const DIAS_ENLACE = 30;
 
     /**
