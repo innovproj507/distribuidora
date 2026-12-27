@@ -108,7 +108,8 @@ final class CajaService
      * Resumen de la caja: ventas, abonos y movimientos, y lo esperado por forma de pago.
      *
      * @return array{caja: array, ventas: array, por_forma_ventas: array, credito: float, anuladas: array,
-     *               cobros: array, entradas: float, salidas: float, movimientos: array, esperado: array<string,float>}
+     *               cobros: array, entradas: float, salidas: float, movimientos: array, esperado: array<string,float>,
+     *               favor_usado: float} favor_usado: parte del crédito pagada con saldo a favor (no es dinero de hoy)
      */
     public static function resumen(int $cajaId): array
     {
@@ -174,7 +175,14 @@ final class CajaService
             [$cajaId, $cajaId]
         );
 
+        $favorUsado = (float) Db::value(
+            "SELECT COALESCE(SUM(cv.monto), 0) FROM cobros_ventas cv JOIN ventas v ON v.venta_id = cv.venta_id
+             WHERE v.caja_id = ? AND v.estado <> 'anulada' AND cv.de_favor = 1",
+            [$cajaId]
+        );
+
         return [
+            'favor_usado'      => round($favorUsado, 2),
             'tarjetas'         => $tarjetas,
             'caja'             => $caja,
             'ventas'           => ['cantidad' => (int) $ventas['cantidad'], 'total' => round((float) $ventas['total'], 2)],
@@ -202,6 +210,7 @@ final class CajaService
         $r = self::resumen($cajaId);
         $arqueo = json_decode((string) $caja['arqueo'], true) ?: [];
         $arqueo['credito']  = $r['credito'];
+        $arqueo['favor_usado'] = $r['favor_usado'];
         $arqueo['ventas']   = $r['ventas'];
         $arqueo['anuladas'] = $r['anuladas'];
         Db::update('cajas', [
@@ -270,7 +279,7 @@ final class CajaService
                 : round(max(0, (float) ($declarado[$f] ?? 0)), 2);
             $formas[$f] = ['esperado' => $r['esperado'][$f], 'declarado' => $dec, 'diferencia' => round($dec - $r['esperado'][$f], 2)];
         }
-        $arqueo = ['formas' => $formas, 'billetes' => $conteo, 'credito' => $r['credito'],
+        $arqueo = ['formas' => $formas, 'billetes' => $conteo, 'credito' => $r['credito'], 'favor_usado' => $r['favor_usado'],
             'ventas' => $r['ventas'], 'anuladas' => $r['anuladas'], 'entradas' => $r['entradas'], 'salidas' => $r['salidas']];
 
         Db::update('cajas', [

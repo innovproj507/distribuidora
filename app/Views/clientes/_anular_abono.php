@@ -6,7 +6,7 @@
         <div class="text-xs text-gray-500 mb-3"><p class="font-bold uppercase text-gray-400">Aplicado a</p><ul id="aa-aplicado"></ul></div>
         <p class="rounded-lg bg-rose-50 text-rose-800 text-sm p-3 mb-2" id="aa-efecto"></p>
         <p class="rounded-lg bg-amber-50 text-amber-800 text-sm p-3 mb-2 hidden" id="aa-efectivo">Si ese dinero sí entró, devuélvelo o no anules.</p>
-        <p class="rounded-lg bg-amber-50 text-amber-800 text-sm p-3 mb-2 hidden" id="aa-parcial">No se puede anular: parte de este abono ya se le devolvió al cliente por una devolución de producto.</p>
+        <p class="rounded-lg bg-amber-50 text-amber-800 text-sm p-3 mb-2 hidden" id="aa-motivo-no"></p>
         <form id="aa-form" method="POST" onsubmit="return enviarAnularAbono()">
             <?= csrf_field() ?>
             <p class="text-sm font-medium text-gray-700 mb-1">Motivo <span class="text-red-500">*</span></p>
@@ -34,18 +34,23 @@
         form.action = '/clientes/abonos/' + Number(a.id) + '/anular';
         $('aa-numero').textContent = a.numero;
         $('aa-monto').textContent = plata(a.monto);
-        $('aa-forma').textContent = a.forma;
+        $('aa-forma').textContent = (<?= json_encode(\App\Libraries\CobroService::ETIQUETAS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>)[a.forma] || a.forma;
         $('aa-aplicado').textContent = '';
-        a.aplicado.forEach(x => {
+        const linea = texto => {
             const li = document.createElement('li');
-            li.textContent = x.numero + ' — ' + plata(x.monto);
+            li.textContent = texto;
             $('aa-aplicado').appendChild(li);
-        });
-        $('aa-efecto').textContent = 'El cliente volverá a deber ' + plata(a.monto) + '.';
-        $('aa-efecto').classList.toggle('hidden', a.parcial);
-        $('aa-efectivo').classList.toggle('hidden', a.forma !== 'EFECTIVO' || a.parcial);
-        $('aa-parcial').classList.toggle('hidden', !a.parcial);
-        $('aa-boton').disabled = a.parcial;
+        };
+        a.aplicado.forEach(x => linea(x.numero + ' — ' + plata(x.monto) + (x.de_favor ? ' (saldo a favor)' : '')));
+        if (a.a_favor > 0) linea('Saldo a favor — ' + plata(a.a_favor));
+        const bloqueado = !!a.motivo;
+        $('aa-efecto').textContent = (a.deuda > 0 ? 'El cliente volverá a deber ' + plata(a.deuda) + '.' : 'Su deuda no cambia.')
+            + (a.a_favor > 0 ? ' Se le quitan ' + plata(a.a_favor) + ' de saldo a favor.' : '');
+        $('aa-efecto').classList.toggle('hidden', bloqueado);
+        $('aa-efectivo').classList.toggle('hidden', a.forma !== 'EFECTIVO' || bloqueado);
+        $('aa-motivo-no').textContent = bloqueado ? 'No se puede anular. ' + a.motivo : '';
+        $('aa-motivo-no').classList.toggle('hidden', !bloqueado);
+        $('aa-boton').disabled = bloqueado;
         $('aa-boton').textContent = 'Anular abono';
         $('aa-error').textContent = '';
         motivoAnularAbono();

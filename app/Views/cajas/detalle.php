@@ -47,7 +47,7 @@ $etiquetaDif = fn (float $d) => abs($d) < 0.005 ? '<span class="text-emerald-600
 
     <div class="grid sm:grid-cols-4 gap-3 text-sm">
         <p class="bg-gray-50 rounded-lg p-2">Ventas: <b><?= (int) $r['ventas']['cantidad'] ?></b> · <?= $m($r['ventas']['total']) ?></p>
-        <p class="bg-gray-50 rounded-lg p-2">A crédito: <b><?= $m($r['credito']) ?></b></p>
+        <p class="bg-gray-50 rounded-lg p-2">A crédito: <b><?= $m($r['credito']) ?></b><?php if (($r['favor_usado'] ?? 0) > 0): ?> <span class="block text-xs text-emerald-700">de eso, <?= $m($r['favor_usado']) ?> con saldo a favor</span><?php endif; ?></p>
         <p class="bg-gray-50 rounded-lg p-2">Entradas: <b class="text-emerald-600"><?= $m($r['entradas']) ?></b> · Salidas: <b class="text-red-500"><?= $m($r['salidas']) ?></b></p>
         <p class="bg-gray-50 rounded-lg p-2">Anuladas: <b><?= (int) $r['anuladas']['cantidad'] ?></b> · <?= $m($r['anuladas']['total']) ?></p>
     </div>

@@ -1,6 +1,11 @@
 <?php $this->extend('layouts/app'); ?>
 <?php $this->section('content'); ?>
 
+<?php
+$favor = (float) ($favor ?? 0);
+$puedeCobrar = \App\Libraries\Auth::can('ventas.crear') || \App\Libraries\Auth::can('pos.usar');
+$puedeDevolverFavor = $favor > 0 && \App\Libraries\Auth::can('cobros.anular');
+?>
 <!-- Breadcrumb -->
 <div class="flex items-center gap-2 text-sm text-gray-400 mb-3">
     <a href="/clientes" class="hover:text-gray-600 transition-colors">Clientes</a>
@@ -9,8 +14,20 @@
 </div>
 
 <!-- Action bar -->
-<div class="flex items-center justify-between bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-3 mb-4">
-    <div class="flex gap-2">
+<div class="flex items-center justify-between gap-2 bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-3 mb-4">
+    <div class="flex flex-wrap gap-2">
+        <?php if ($puedeCobrar && ($cliente->estado === 'activo' || $favor > 0 || (float) $cliente->saldo_pendiente > 0)): ?>
+        <a href="/clientes/cuentas-por-cobrar?cliente=<?= (int) $cliente->cliente_id ?>"
+           class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-semibold hover:bg-emerald-600 transition shadow-sm">
+            <i class="fas fa-hand-holding-dollar"></i> Registrar abono o depósito
+        </a>
+        <?php endif; ?>
+        <?php if ($puedeDevolverFavor): ?>
+        <button type="button" onclick="document.getElementById('modal-devolver-favor').classList.remove('hidden')"
+                class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-emerald-300 text-emerald-700 rounded-lg text-sm font-semibold hover:bg-emerald-50 transition">
+            <i class="fas fa-rotate-left"></i> Devolver saldo a favor
+        </button>
+        <?php endif; ?>
         <a href="/clientes/<?= $cliente->cliente_id ?>/editar"
            class="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-500 text-white rounded-lg text-sm font-semibold hover:bg-sky-600 transition shadow-sm">
             <i class="fas fa-pen"></i> Editar
@@ -70,6 +87,12 @@
                     $<?= number_format((float)$cliente->saldo_pendiente, 2) ?>
                 </span>
             </div>
+            <?php if ($favor > 0): ?>
+            <div class="flex items-baseline gap-4 py-2">
+                <label class="text-sm font-semibold text-gray-600 w-36 shrink-0">A favor</label>
+                <span class="text-sm font-bold text-emerald-600">$<?= number_format($favor, 2) ?></span>
+            </div>
+            <?php endif; ?>
             <div class="flex items-baseline gap-4 py-2">
                 <label class="text-sm font-semibold text-gray-600 w-36 shrink-0">Crédito disponible</label>
                 <span class="text-sm text-gray-600">$<?= number_format(max(0, (float)$cliente->limite_credito - (float)$cliente->saldo_pendiente), 2) ?></span>
@@ -135,7 +158,7 @@
                         <td class="px-5 py-3 text-right <?= $falta > 0 ? 'text-red-600 font-semibold' : '' ?>">$<?= number_format($falta, 2) ?></td>
                         <td class="px-5 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold text-white no-underline <?= $color ?>"><?= ucfirst($s['estado']) ?></span></td>
                         <td class="px-5 py-3 text-right">
-                            <?php if ($s['estado'] === 'pendiente' && (float) $s['abonado'] <= 0 && \App\Libraries\Auth::can('clientes.eliminar')): ?>
+                            <?php if ($s['estado'] !== 'anulada' && (float) $s['abonado_normal'] <= 0 && \App\Libraries\Auth::can('clientes.eliminar')): ?>
                             <form action="/clientes/saldo-anterior/<?= (int) $s['saldo_id'] ?>/anular" method="POST" onsubmit="return Dialogo.enviar(event, '¿Anular <?= esc($s['numero'], 'js') ?>? Se resta del saldo del cliente.')">
                                 <?= csrf_field() ?>
                                 <button type="submit" class="text-xs text-red-500 hover:text-red-700 font-semibold">Anular</button>
@@ -254,6 +277,37 @@
 </div>
 
 <?php if (\App\Libraries\Auth::can('cobros.anular')) echo view('clientes/_anular_abono'); ?>
+
+<?php if ($puedeDevolverFavor): ?>
+<div id="modal-devolver-favor" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-1">Devolver saldo a favor</h3>
+        <p class="text-sm text-gray-500 mb-4">Tiene <b class="text-emerald-600">$<?= number_format($favor, 2) ?></b> a favor.</p>
+        <form action="/clientes/<?= (int) $cliente->cliente_id ?>/devolver-favor" method="POST"
+              onsubmit="if (this.dataset.enviado) return false; this.dataset.enviado = 1; return true;">
+            <?= csrf_field() ?>
+            <label class="block text-sm font-medium text-gray-700 mb-3">Monto
+                <input type="number" name="monto" step="0.01" min="0.01" max="<?= number_format($favor, 2, '.', '') ?>" value="<?= number_format($favor, 2, '.', '') ?>" required
+                       class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            </label>
+            <label class="block text-sm font-medium text-gray-700 mb-3">¿Cómo se le devuelve?
+                <select name="forma_pago" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <option value="EFECTIVO">Efectivo (sale de tu caja)</option>
+                    <option value="YAPPY">Yappy</option>
+                    <option value="TRANSFERENCIA">Transferencia</option>
+                </select>
+            </label>
+            <label class="block text-sm font-medium text-gray-700 mb-4">Motivo
+                <input type="text" name="motivo" minlength="3" maxlength="255" required class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            </label>
+            <div class="flex gap-3 justify-end">
+                <button type="button" onclick="document.getElementById('modal-devolver-favor').classList.add('hidden')" class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancelar</button>
+                <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">Devolver</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Estado de cuenta por WhatsApp: vista previa del mensaje antes de enviarlo -->
 <div id="modal-estado" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

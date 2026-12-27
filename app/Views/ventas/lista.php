@@ -121,6 +121,13 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
                     <?php
                     // Formas de pago de la venta (ventas_pagos); las viejas sin pagos usan ventas.forma_pago
                     $formasPago = array_filter(explode(',', (string) ($venta['formas_pago'] ?: $venta['forma_pago'])));
+                    // La línea CREDITO cubierta con saldo a favor no es crédito: chip «Saldo a favor» y «Crédito» solo si se fio algo
+                    if ((float) ($venta['favor_usado'] ?? 0) > 0) {
+                        if ((float) $venta['monto_credito'] - (float) $venta['favor_usado'] <= 0.004) {
+                            $formasPago = array_diff($formasPago, ['CREDITO']);
+                        }
+                        $formasPago[] = 'SALDO_FAVOR';
+                    }
                     $iconoPago = [
                         'EFECTIVO'      => ['fa-money-bill-wave',       'bg-emerald-50 text-emerald-600', 'Efectivo'],
                         'YAPPY'         => ['fa-mobile-screen-button',  'bg-sky-50 text-sky-600',         'Yappy'],
@@ -128,6 +135,7 @@ $clientes_json = json_encode(array_map(function($c) use ($cliente_actual, &$clie
                         'TARJETA'       => ['fa-credit-card',           'bg-violet-50 text-violet-600',   'Tarjeta'],
                         'CREDITO'       => ['fa-hand-holding-dollar',   'bg-amber-50 text-amber-600',     'Crédito'],
                         'CHEQUE'        => ['fa-money-check-dollar',    'bg-gray-100 text-gray-600',      'Cheque'],
+                        'SALDO_FAVOR'   => ['fa-piggy-bank',            'bg-emerald-100 text-emerald-700', 'Saldo a favor'],
                         'MIXTO'         => ['fa-shuffle',               'bg-pink-50 text-pink-600',       'Pago mixto'],
                     ];
                     foreach ($formasPago as $fp): $fp = strtoupper(trim($fp)); [$ico, $col, $nom] = $iconoPago[$fp] ?? ['fa-circle-dollar-to-slot', 'bg-gray-100 text-gray-600', ucfirst(strtolower($fp))]; ?>

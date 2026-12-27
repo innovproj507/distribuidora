@@ -46,23 +46,41 @@ final class SaldoAnteriorService
         $numero = 'SA-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT);
         Db::update('saldos_anteriores', ['numero' => $numero], ['saldo_id' => $id]);
         Db::query("UPDATE clientes SET saldo_pendiente = saldo_pendiente + ? WHERE cliente_id = ?", [$monto, $clienteId]);
+        // Si el cliente tenía saldo a favor, cubre esta deuda de una vez
+        $usado = round(array_sum(array_column(CobroService::aplicarFavor($clienteId, (int) $ctx['empresa_id']), 'monto')), 2);
 
-        return ['saldo_id' => $id, 'numero' => $numero, 'monto' => $monto, 'cliente' => $cliente['nombre']];
+        return ['saldo_id' => $id, 'numero' => $numero, 'monto' => $monto, 'cliente' => $cliente['nombre'], 'favor_usado' => $usado];
     }
 
-    /** Anula un saldo anterior cargado por error (solo si no tiene abonos). El llamador abre la transacción. */
-    public static function anular(int $saldoId, int $empresaId): array
+    /** Cliente de un saldo anterior. Se lee antes de abrir la transacción de anular(). */
+    public static function clienteDeSaldo(int $saldoId): ?int
     {
+        return ((int) Db::value("SELECT cliente_id FROM saldos_anteriores WHERE saldo_id = ?", [$saldoId])) ?: null;
+    }
+
+    /**
+     * Anula un saldo anterior cargado por error (solo si no tiene abonos; lo pagado con saldo a favor vuelve
+     * al favor). El llamador abre la transacción y pasa $clienteId = clienteDeSaldo(), leído antes.
+     */
+    public static function anular(int $saldoId, int $empresaId, ?int $clienteId = null): array
+    {
+        // Cliente antes que el saldo (mismo orden que los abonos)
+        $clienteId ??= self::clienteDeSaldo($saldoId);
+        if ($clienteId) {
+            Db::row("SELECT cliente_id FROM clientes WHERE cliente_id = ? FOR UPDATE", [$clienteId]);
+        }
         $s = Db::row("SELECT * FROM saldos_anteriores WHERE saldo_id = ? AND empresa_id = ? FOR UPDATE", [$saldoId, $empresaId]);
         if (!$s || $s['estado'] === 'anulada') {
             throw new \DomainException('Saldo anterior no encontrado.');
         }
+        CobroService::liberarFavor('saldo_id', $saldoId, (int) $s['cliente_id']);
         $abonado = (float) Db::value("SELECT COALESCE(SUM(monto), 0) FROM cobros_ventas WHERE saldo_id = ?", [$saldoId]);
         if ($abonado > 0.004) {
             throw new \DomainException('Ya tiene abonos ($' . number_format($abonado, 2) . '); no se puede anular.');
         }
         Db::update('saldos_anteriores', ['estado' => 'anulada'], ['saldo_id' => $saldoId]);
         Db::query("UPDATE clientes SET saldo_pendiente = GREATEST(0, saldo_pendiente - ?) WHERE cliente_id = ?", [$s['monto'], $s['cliente_id']]);
+        CobroService::aplicarFavor((int) $s['cliente_id'], $empresaId);
         return $s;
     }
 
@@ -70,7 +88,8 @@ final class SaldoAnteriorService
     public static function delCliente(int $clienteId, int $empresaId): array
     {
         return Db::all(
-            "SELECT s.*, COALESCE((SELECT SUM(monto) FROM cobros_ventas WHERE saldo_id = s.saldo_id), 0) AS abonado
+            "SELECT s.*, COALESCE((SELECT SUM(monto) FROM cobros_ventas WHERE saldo_id = s.saldo_id), 0) AS abonado,
+                    COALESCE((SELECT SUM(monto) FROM cobros_ventas WHERE saldo_id = s.saldo_id AND de_favor = 0), 0) AS abonado_normal
              FROM saldos_anteriores s WHERE s.cliente_id = ? AND s.empresa_id = ? ORDER BY s.fecha DESC, s.saldo_id DESC",
             [$clienteId, $empresaId]
         );

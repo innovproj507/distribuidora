@@ -154,6 +154,7 @@
                             <p class="text-sm font-bold text-emerald-600" x-text="'$' + Math.max(0, clienteLimite - clienteSaldo).toFixed(2)"></p>
                         </div>
                     </div>
+                    <p x-show="clienteFavor > 0 && tipoDocumento === 'venta'" class="mt-2 text-sm font-bold text-emerald-700"><i class="fas fa-piggy-bank mr-1"></i><span x-text="'Tiene $' + clienteFavor.toFixed(2) + ' a favor'"></span></p>
                 </div>
 
                 <!-- Buscar / crear cliente -->
@@ -222,7 +223,13 @@
             <div class="space-y-4">
                 <div x-show="tipoDocumento === 'venta'">
                     <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Forma de pago</label>
-                    <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    <label x-show="clienteFavor > 0 && tipoDocumento === 'venta' && formaPago !== 'credito'" class="flex items-center gap-2 mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 cursor-pointer">
+                        <input type="checkbox" x-model="usarFavor">
+                        <span x-text="'Usar saldo a favor ($' + clienteFavor.toFixed(2) + ')'"></span>
+                    </label>
+                    <p x-show="favorAUsar() > 0" class="mb-2 text-xs text-emerald-800"
+                       x-text="'Se usan $' + favorAUsar().toFixed(2) + ' de su saldo a favor.' + (resto() > 0 ? ' Falta cobrar $' + resto().toFixed(2) + ':' : ' Cubre todo: no hace falta otra forma de pago.')"></p>
+                    <div x-show="!cubreFavor()" class="grid grid-cols-3 sm:grid-cols-5 gap-2">
                         <template x-for="f in [['efectivo','Efectivo','fa-money-bill-wave'],['yappy','Yappy','fa-mobile-screen'],['transferencia','Transferencia','fa-building-columns'],['tarjeta','Tarjeta','fa-credit-card'],['credito','Crédito','fa-hand-holding-dollar']]" :key="f[0]">
                             <button type="button" @click="formaPago = f[0]"
                                     :class="formaPago === f[0] ? (f[0] === 'credito' ? 'bg-amber-500 border-amber-500 text-white' : 'bg-sky-500 border-sky-500 text-white') : 'bg-white border-gray-200 text-gray-600 hover:border-sky-300'"
@@ -232,7 +239,7 @@
                         </template>
                     </div>
                     <!-- Tarjeta (datáfono): nº de autorización del voucher -->
-                    <div x-show="formaPago === 'tarjeta'" class="mt-3">
+                    <div x-show="formaPago === 'tarjeta' && !cubreFavor()" class="mt-3">
                         <label class="block text-xs font-semibold text-gray-500 mb-1">Nº de autorización del voucher</label>
                         <input type="text" x-model.trim="autorizacion" maxlength="30" autocomplete="off"
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" placeholder="Ej: 123456 (lo imprime el datáfono)">
@@ -458,6 +465,8 @@
             searchCliente: '',
             clienteSaldo: 0,
             clienteLimite: 0,
+            clienteFavor: 0,
+            usarFavor: false,
             abiertoCliente: false,
             nuevoCliente: { abierto: false, nombre: '', telefono: '', ruc: '', limite: '', guardando: false, error: '' },
             // Clientes activos (para buscar sin ir al servidor) con su saldo y límite de crédito
@@ -470,6 +479,7 @@
                 'direccion' => (string) ($c['direccion'] ?? ''),
                 'saldo'     => (float) ($c['saldo_pendiente'] ?? 0),
                 'limite'    => (float) ($c['limite_credito'] ?? 0),
+                'favor'     => (float) ($c['favor'] ?? 0),
             ], $clientes ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>,
             clienteRuc: 'N/A',
             clienteTelefono: 'N/A',
@@ -500,7 +510,7 @@
                     this.clienteId = preload.cliente_id || '';
                     this.clienteNombre = preload.cliente_nombre;
                     const pc = this.clientes.find(c => c.id === String(preload.cliente_id || ''));
-                    if (pc) { this.clienteSaldo = pc.saldo; this.clienteLimite = pc.limite; }
+                    if (pc) { this.clienteSaldo = pc.saldo; this.clienteLimite = pc.limite; this.clienteFavor = pc.favor; }
                     this.clienteRuc = preload.cliente_ruc;
                     this.clienteTelefono = preload.cliente_telefono;
                     this.clienteDireccion = preload.cliente_direccion;
@@ -550,6 +560,8 @@
                 this.seleccionarCliente(c.id, c.nombre, c.ruc, c.telefono, c.direccion);
                 this.clienteSaldo = c.saldo;
                 this.clienteLimite = c.limite;
+                this.clienteFavor = c.favor || 0;
+                this.usarFavor = false;
                 this.abiertoCliente = false;
                 this.searchCliente = '';
             },
@@ -557,6 +569,8 @@
                 this.seleccionarCliente('', 'Consumidor Final', 'N/A', 'N/A', 'Consumidor Final');
                 this.clienteSaldo = 0;
                 this.clienteLimite = 0;
+                this.clienteFavor = 0;
+                this.usarFavor = false;
                 this.$nextTick(() => { this.$refs.buscarCliente?.focus(); this.abiertoCliente = true; });
             },
             abrirNuevoCliente() {
@@ -578,7 +592,7 @@
                     });
                     const d = await r.json();
                     if (!r.ok || !d.success) throw new Error(d.error || 'No se pudo crear el cliente.');
-                    const c = { id: String(d.cliente_id), codigo: d.codigo || '', nombre: d.nombre, ruc: n.ruc.trim(), telefono: n.telefono.trim(), direccion: '', saldo: 0, limite: parseFloat(d.limite_credito) || 0 };
+                    const c = { id: String(d.cliente_id), codigo: d.codigo || '', nombre: d.nombre, ruc: n.ruc.trim(), telefono: n.telefono.trim(), direccion: '', saldo: 0, limite: parseFloat(d.limite_credito) || 0, favor: 0 };
                     this.clientes.unshift(c);
                     this.elegirCliente(c);
                     n.abierto = false;
@@ -588,14 +602,25 @@
                 }
                 n.guardando = false;
             },
-            // Si es a crédito: ¿le alcanza el límite al cliente para este total?
+            // Saldo a favor que se usa en una venta de contado (con crédito se gasta solo)
+            favorAUsar() {
+                if (!this.usarFavor || this.tipoDocumento !== 'venta' || this.formaPago === 'credito' || !this.clienteId) return 0;
+                return Math.min(this.clienteFavor, Math.round(this.total * 100) / 100);
+            },
+            resto() { return Math.round((Math.round(this.total * 100) / 100 - this.favorAUsar()) * 100) / 100; },
+            cubreFavor() { return this.favorAUsar() > 0 && this.resto() <= 0; },
+
+            // Si es a crédito: ¿le alcanza el límite (más el saldo a favor) para este total?
             avisoCredito() {
                 if (!this.clienteId) return { nivel: 'mal', texto: 'Elige el cliente al que se le fía.', subirA: 0 };
                 const disp = Math.max(0, this.clienteLimite - this.clienteSaldo);
                 const total = Math.round(this.total * 100) / 100;
-                if (total <= disp + 0.005) return { nivel: 'ok', texto: 'Queda debiendo $' + (this.clienteSaldo + total).toFixed(2) + ' (límite $' + this.clienteLimite.toFixed(2) + ').', subirA: 0 };
-                const necesita = Math.ceil((this.clienteSaldo + total) * 100) / 100;
-                return { nivel: 'mal', texto: 'El límite de crédito no alcanza: disponible $' + disp.toFixed(2) + ', esta venta $' + total.toFixed(2) + '.', subirA: total > 0 ? necesita : 0 };
+                const usa = Math.min(this.clienteFavor, total);
+                const fiado = Math.round((total - usa) * 100) / 100;
+                const favorTxt = usa > 0 ? 'Se usarán $' + usa.toFixed(2) + ' de su saldo a favor. ' : '';
+                if (fiado <= disp + 0.005) return { nivel: 'ok', texto: favorTxt + 'Queda debiendo $' + (this.clienteSaldo + fiado).toFixed(2) + ' (límite $' + this.clienteLimite.toFixed(2) + ').', subirA: 0 };
+                const necesita = Math.ceil((this.clienteSaldo + fiado) * 100) / 100;
+                return { nivel: 'mal', texto: favorTxt + 'El límite de crédito no alcanza: disponible $' + disp.toFixed(2) + ', falta fiar $' + fiado.toFixed(2) + '.', subirA: necesita };
             },
             async subirLimite(monto) {
                 if (!await Dialogo.confirmar('¿Subir el límite de crédito de ' + this.clienteNombre + ' a $' + monto.toFixed(2) + '?')) return;
@@ -701,7 +726,8 @@
                     if (!this.clienteId) { this.notify('Elige el cliente del crédito.', 'error'); return; }
                     if (!await Dialogo.confirmar('¿Registrar esta venta a crédito con fecha ' + this.fechaVenta.split('-').reverse().join('/') + '?')) return;
                 }
-                const conTarjeta = this.tipoDocumento === 'venta' && this.formaPago === 'tarjeta';
+                const favorUso = this.favorAUsar();
+                const conTarjeta = this.tipoDocumento === 'venta' && this.formaPago === 'tarjeta' && !this.cubreFavor();
                 if (conTarjeta && !this.autorizacion) { this.notify('Escribe el nº de autorización del voucher de la tarjeta.', 'error'); return; }
                 this.processing = true;
                 const payload = {
@@ -723,6 +749,12 @@
                         descuento: i.descuento
                     }))
                 };
+                // Con saldo a favor van las líneas: el favor y, si falta, el resto en la forma elegida
+                if (favorUso > 0) {
+                    payload.pagos = [{ forma_pago: 'SALDO_FAVOR', monto: favorUso }];
+                    if (this.resto() > 0) payload.pagos.push({ forma_pago: this.formaPago.toUpperCase(), monto: this.resto(), referencia: payload.referencia });
+                    else payload.forma_pago = 'SALDO_FAVOR';
+                }
                 try {
                     const endpoint = this.tipoDocumento === 'venta' ? '/ventas/procesar' : '/ventas/cotizaciones/guardar';
                     const res = await fetch(endpoint, {

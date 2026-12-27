@@ -56,6 +56,7 @@
     <div class="rounded-2xl p-4 bg-white border border-gray-100">
         <p class="text-xs text-gray-400">A crédito (no es dinero)</p>
         <p class="text-xl font-bold text-gray-700"><?= $m($r['credito']) ?></p>
+        <?php if (($r['favor_usado'] ?? 0) > 0): ?><p class="text-xs text-emerald-700">de eso, <?= $m($r['favor_usado']) ?> con saldo a favor</p><?php endif; ?>
     </div>
     <div class="rounded-2xl p-4 bg-white border border-gray-100">
         <p class="text-xs text-gray-400">Entradas / salidas</p>

@@ -2,12 +2,13 @@
 /** Cuaderno del cliente (EstadoCuenta::cuaderno). En teléfono cada movimiento va en bloque, sin scroll lateral. */
 $dinero   = fn (float $n): string => ($n < -0.004 ? '−$' : '$') . number_format(abs($n), 2);
 $verVenta = \App\Libraries\Auth::can('ventas.ver');
+$saldoTxt = fn (float $n): string => $n < -0.004 ? 'a favor $' . number_format(-$n, 2) : $dinero($n);
 $columnas = 'sm:grid sm:grid-cols-[6rem_minmax(0,1fr)_6rem_6rem_7rem] sm:gap-3';
 ?>
 <?php if (abs($cuaderno['diferencia']) > 0.004): ?>
 <div class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-4 mb-3">
-    <b>El saldo no cuadra.</b> Estos movimientos suman <?= $dinero($cuaderno['saldo']) ?> y la ficha del cliente dice que debe
-    <?= $dinero($cuaderno['saldo_cliente']) ?> (diferencia <?= $dinero($cuaderno['diferencia']) ?>).
+    <b>El saldo no cuadra.</b> Estos movimientos suman <?= $saldoTxt($cuaderno['saldo']) ?> y la ficha del cliente dice
+    <?= $saldoTxt($cuaderno['saldo_cliente']) ?> (diferencia <?= $dinero($cuaderno['diferencia']) ?>).
 </div>
 <?php endif; ?>
 
@@ -45,7 +46,7 @@ $columnas = 'sm:grid sm:grid-cols-[6rem_minmax(0,1fr)_6rem_6rem_7rem] sm:gap-3';
                 <?php if ($esAbono): ?><span class="sm:hidden text-xs text-gray-400">Abono</span><span class="font-semibold text-emerald-600"><?= $dinero($f['abono']) ?></span><?php endif; ?>
             </div>
             <div class="flex justify-between sm:block sm:text-right">
-                <span class="sm:hidden text-xs text-gray-400">Saldo</span><span class="font-bold text-gray-900"><?= $dinero($f['saldo']) ?></span>
+                <span class="sm:hidden text-xs text-gray-400">Saldo</span><span class="font-bold <?= $f['saldo'] < -0.004 ? 'text-emerald-600' : 'text-gray-900' ?>"><?= $saldoTxt($f['saldo']) ?></span>
             </div>
         </div>
         <?php endforeach; ?>
@@ -56,8 +57,8 @@ $columnas = 'sm:grid sm:grid-cols-[6rem_minmax(0,1fr)_6rem_6rem_7rem] sm:gap-3';
     <div class="px-4 sm:px-5 py-4 border-t-2 border-gray-200 bg-gray-50 flex flex-wrap items-end justify-between gap-2">
         <p class="text-xs text-gray-500">Cargos <?= $dinero($cuaderno['cargos']) ?> · Abonos <?= $dinero($cuaderno['abonos']) ?></p>
         <p class="text-right ml-auto">
-            <span class="block text-xs font-bold text-gray-500 uppercase"><?= $cuaderno['saldo'] < -0.004 ? 'Saldo a su favor' : 'Debe' ?></span>
-            <span class="text-3xl font-bold <?= $cuaderno['saldo'] > 0.004 ? 'text-red-600' : 'text-emerald-600' ?>"><?= $dinero($cuaderno['saldo']) ?></span>
+            <span class="block text-xs font-bold text-gray-500 uppercase"><?= $cuaderno['saldo'] < -0.004 ? 'Saldo a favor' : 'Debe' ?></span>
+            <span class="text-3xl font-bold <?= $cuaderno['saldo'] > 0.004 ? 'text-red-600' : 'text-emerald-600' ?>"><?= $dinero(abs($cuaderno['saldo'])) ?></span>
         </p>
     </div>
 </div>

@@ -2,6 +2,15 @@
 $this->extend('layouts/movil');
 $total = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], $cuentas));
 $cobradoHoy = array_sum(array_map(fn ($c) => (float) $c['total'], $cobrosHoy));
+// Depósito: cualquier cliente activo (los inactivos con favor solo salen en el bloque de saldo a favor)
+$clientesDep = array_values(array_map(fn ($c) => [
+    'id'     => (int) $c['cliente_id'],
+    'nombre' => $c['nombre'],
+    'codigo' => (string) $c['codigo'],
+    'buscar' => $c['nombre'] . ' ' . $c['codigo'] . ' ' . $c['ruc'] . ' ' . $c['telefono'],
+    'favor'  => (float) $c['favor'],
+    'saldo'  => (float) $c['saldo_pendiente'],
+], array_filter($clientes, fn ($c) => $c['estado'] === 'activo')));
 ?>
 <?php $this->section('content'); ?>
 
@@ -17,6 +26,27 @@ $cobradoHoy = array_sum(array_map(fn ($c) => (float) $c['total'], $cobrosHoy));
     <p class="text-[11px] text-white/80 mt-1 truncate"><?= $cobrosHoy ? esc(implode(' · ', array_map(fn ($c) => ucfirst(strtolower($c['forma_pago'])) . ' $' . number_format((float) $c['total'], 0), $cobrosHoy))) : 'Sin cobros aún' ?></p>
   </div>
 </div>
+
+<?php if ($puedeCobrar): ?>
+<button type="button" onclick="abrirDeposito()" class="block w-full py-3 rounded-xl font-semibold text-center text-white mb-3" style="background:var(--navy)">💰 Registrar depósito</button>
+<?php endif; ?>
+
+<?php if ($conFavor): ?>
+<details class="card !p-3 mb-3">
+  <summary class="flex items-center justify-between gap-2 text-sm font-semibold cursor-pointer">
+    <span>Clientes con saldo a favor · <?= count($conFavor) ?></span>
+    <span class="font-mono" style="color:var(--green)"><?= '$' . number_format((float) $totalFavor, 2) ?></span>
+  </summary>
+  <div class="flex flex-col mt-2" style="max-height:40vh; overflow-y:auto">
+    <?php foreach ($conFavor as $c): $activo = $c['estado'] === 'activo'; ?>
+      <button type="button" <?= $puedeCobrar && $activo ? 'onclick="abrirCobro(' . (int) $c['cliente_id'] . ')"' : 'disabled' ?> class="flex items-center justify-between gap-3 text-left text-sm py-2 border-t" style="border-color:var(--line)">
+        <span class="truncate"><?= esc($c['nombre']) ?><?php if (!$activo): ?> <span class="text-[10px] px-1.5 py-0.5 rounded" style="background:var(--line); color:var(--ink-soft)">inactivo</span><?php endif; ?></span>
+        <span class="font-mono font-semibold flex-shrink-0" style="color:var(--green)"><?= '$' . number_format((float) $c['favor'], 2) ?></span>
+      </button>
+    <?php endforeach; ?>
+  </div>
+</details>
+<?php endif; ?>
 
 <!-- Buscar cliente -->
 <div class="mb-2 flex items-center gap-2 bg-white rounded-xl border px-3 py-2" style="border-color:var(--line)">
@@ -61,6 +91,17 @@ $cobradoHoy = array_sum(array_map(fn ($c) => (float) $c['total'], $cobrosHoy));
   <?php endforeach; ?>
 </div>
 
+<!-- Sheet: elegir cliente para un depósito -->
+<div id="sheet-deposito" class="sheet" style="transform:translateY(110%)">
+  <div class="sheet-handle"></div>
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="font-head text-lg font-semibold">¿Quién deposita?</h2>
+    <button type="button" onclick="cerrarSheet('sheet-deposito')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
+  </div>
+  <input type="search" id="dep-buscar" class="field-input mb-2" style="font-family:'Inter'" placeholder="Nombre, código, RUC o teléfono" autocomplete="off" oninput="pintarDeposito()">
+  <div id="dep-lista" class="flex flex-col gap-1.5" style="max-height:52vh; overflow-y:auto"></div>
+</div>
+
 <!-- Sheet: cobro en 3 pasos -->
 <div id="sheet-cobro" class="sheet" style="transform:translateY(110%); max-height:94vh; overflow-y:auto">
   <div class="sheet-handle"></div>
@@ -68,19 +109,23 @@ $cobradoHoy = array_sum(array_map(fn ($c) => (float) $c['total'], $cobrosHoy));
     <h2 class="font-head text-lg font-semibold" id="cb-nombre">Cobro</h2>
     <button type="button" onclick="cerrarSheet('sheet-cobro')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
   </div>
-  <p class="text-sm mb-3" style="color:var(--ink-soft)">Debe <span class="font-mono font-semibold" style="color:var(--orange)" id="cb-saldo"></span></p>
+  <p class="text-sm mb-1" style="color:var(--ink-soft)" id="cb-debe">Debe <span class="font-mono font-semibold" style="color:var(--orange)" id="cb-saldo"></span></p>
+  <p class="text-sm mb-1 font-semibold" style="color:var(--ink)" id="cb-cliente"></p>
+  <p class="text-sm mb-2 font-semibold" style="color:var(--green)" id="cb-favor"></p>
 
-  <p class="field-label">1 · ¿Qué paga?</p>
-  <div id="cb-facturas" class="flex flex-col gap-1.5 mb-3" style="max-height:28vh; overflow-y:auto"></div>
+  <div id="cb-paso1">
+    <p class="field-label">1 · ¿Qué paga?</p>
+    <div id="cb-facturas" class="flex flex-col gap-1.5 mb-3" style="max-height:28vh; overflow-y:auto"></div>
+  </div>
 
-  <p class="field-label">2 · ¿Cuánto paga?</p>
+  <p class="field-label" id="cb-label-monto">2 · ¿Cuánto paga?</p>
   <div class="flex gap-2 mb-1">
     <input type="number" inputmode="decimal" step="0.01" min="0" id="cb-monto" class="field-input text-lg" placeholder="0.00" oninput="resumenCobro()">
-    <button type="button" onclick="document.getElementById('cb-monto').value = tope().toFixed(2); resumenCobro()" class="px-4 rounded-xl text-sm font-semibold flex-shrink-0" style="background:var(--navy-light); color:var(--navy)">Todo</button>
+    <button type="button" id="cb-todo" onclick="document.getElementById('cb-monto').value = tope().toFixed(2); resumenCobro()" class="px-4 rounded-xl text-sm font-semibold flex-shrink-0" style="background:var(--navy-light); color:var(--navy)">Todo</button>
   </div>
   <p class="text-xs mb-3" id="cb-queda" style="color:var(--ink-soft)">&nbsp;</p>
 
-  <p class="field-label">3 · ¿Cómo paga?</p>
+  <p class="field-label" id="cb-label-forma">3 · ¿Cómo paga?</p>
   <div class="grid grid-cols-3 gap-2 mb-3">
     <button type="button" class="chip-pago chip-cb activo" data-forma="EFECTIVO" onclick="elegirFormaCobro('EFECTIVO')">💵 Efectivo</button>
     <button type="button" class="chip-pago chip-cb" data-forma="YAPPY" onclick="elegirFormaCobro('YAPPY')">📱 Yappy</button>
@@ -113,11 +158,12 @@ $cobradoHoy = array_sum(array_map(fn ($c) => (float) $c['total'], $cobrosHoy));
 <div id="sheet-recibo" class="sheet text-center" style="transform:translateY(110%)">
   <div class="sheet-handle"></div>
   <div class="w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-3xl" style="background:var(--green-light)">✓</div>
-  <h2 class="font-head text-lg font-semibold">Cobro registrado</h2>
+  <h2 class="font-head text-lg font-semibold" id="rc-titulo">Cobro registrado</h2>
   <p class="text-sm mb-4" style="color:var(--ink-soft)">Recibo <span id="rc-numero" class="font-mono"></span></p>
   <div class="card text-left mb-4">
     <div class="flex justify-between text-sm mb-1"><span>Cobrado</span><span class="font-mono font-semibold" id="rc-monto"></span></div>
-    <div class="flex justify-between text-sm mb-2"><span>Queda debiendo</span><span class="font-mono font-semibold" id="rc-saldo"></span></div>
+    <div class="flex justify-between text-sm mb-2" id="rc-saldo-fila"><span>Queda debiendo</span><span class="font-mono font-semibold" id="rc-saldo"></span></div>
+    <div class="flex justify-between text-sm mb-2" id="rc-favor-fila" style="display:none; color:var(--green)"><span>Queda a favor</span><span class="font-mono font-semibold" id="rc-favor"></span></div>
     <p class="text-xs" id="rc-aplicado" style="color:var(--ink-soft)"></p>
   </div>
   <button type="button" onclick="location.href = location.pathname" class="btn-primario">Listo</button>
@@ -137,6 +183,8 @@ async function enviarEstadoCuenta(id) {
   } catch (e) { toast(e.message, 'error'); }
 }
 
+const CLIENTES_DEP = <?= json_encode($clientesDep, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+let nombreCobro = '';
 let clienteCobro = null, facturasCobro = [], facturaElegida = null, formaCobro = 'EFECTIVO', filtroActual = 'todos', fotoCobro = null;
 const FORMAS_CON_FOTO = ['YAPPY', 'TRANSFERENCIA', 'CHEQUE'];
 
@@ -180,9 +228,34 @@ function filtrar() {
 }
 filtrar();
 
+// ── Depósito: elegir cualquier cliente activo ──
+function abrirDeposito() {
+  document.getElementById('dep-buscar').value = '';
+  pintarDeposito();
+  abrirSheet('sheet-deposito');
+}
+function pintarDeposito() {
+  const q = sinAcento(document.getElementById('dep-buscar').value.trim());
+  const hallados = CLIENTES_DEP.filter(function (c) { return !q || sinAcento(c.buscar).indexOf(q) !== -1; });
+  document.getElementById('dep-lista').innerHTML = hallados.slice(0, 40).map(function (c) {
+    const dato = c.saldo > 0 ? '<span style="color:var(--orange)">Debe ' + dinero(c.saldo) + '</span>'
+      : (c.favor > 0 ? '<span style="color:var(--green)">A favor ' + dinero(c.favor) + '</span>' : '');
+    return '<button type="button" onclick="elegirDepositante(' + Number(c.id) + ')" class="card !p-3 flex items-center justify-between gap-3 text-left">' +
+      '<span class="min-w-0"><span class="block text-sm font-medium truncate">' + esc(c.nombre) + '</span><span class="block text-xs" style="color:var(--ink-soft)">' + esc(c.codigo) + '</span></span>' +
+      '<span class="font-mono text-xs font-semibold flex-shrink-0">' + dato + '</span></button>';
+  }).join('') || '<p class="text-sm text-center py-4" style="color:var(--ink-soft)">Ningún cliente coincide.</p>';
+}
+function elegirDepositante(id) {
+  cerrarSheet('sheet-deposito');
+  setTimeout(function () { abrirCobro(id); }, 200);
+}
+
 // ── Cobro ──
 function deuda() { return facturasCobro.reduce(function (s, f) { return s + Number(f.pendiente); }, 0); }
 function tope() { return Math.round((facturaElegida ? Number(facturaElegida.pendiente) : deuda()) * 100) / 100; }
+function sinDeuda() { return Math.round(deuda() * 100) <= 0; }
+// Lo que quedaría a favor: solo con «Abono a la cuenta» (una factura concreta no admite pagar de más)
+function sobrante(monto) { return facturaElegida ? 0 : Math.max(0, Math.round((monto - tope()) * 100) / 100); }
 
 function elegirFormaCobro(f) {
   formaCobro = f;
@@ -223,12 +296,14 @@ function resumenCobro() {
   const m = parseFloat(document.getElementById('cb-monto').value) || 0;
   const q = document.getElementById('cb-queda');
   const boton = document.getElementById('btn-cobro');
-  if (m > tope() + 0.005) { q.textContent = 'Es más de lo que debe (' + dinero(tope()) + ')'; q.style.color = 'var(--red)'; }
+  if (facturaElegida && m > tope() + 0.005) { q.textContent = 'Es más de lo que debe (' + dinero(tope()) + '). Usa «Abono a la cuenta» para dejar saldo a favor.'; q.style.color = 'var(--red)'; }
+  else if (sobrante(m) > 0) { q.textContent = 'Quedarán ' + dinero(sobrante(m)) + ' a favor del cliente'; q.style.color = 'var(--green)'; }
   else { q.textContent = m > 0 ? 'Quedará debiendo ' + dinero(deuda() - m) : ' '; q.style.color = 'var(--ink-soft)'; }
   const nombres = { EFECTIVO: 'efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'transferencia', TARJETA: 'tarjeta', CHEQUE: 'cheque' };
   const faltaFoto = FORMAS_CON_FOTO.indexOf(formaCobro) !== -1 && !fotoCobro;
   document.getElementById('cb-foto-bloque').style.borderColor = faltaFoto ? 'var(--orange)' : 'var(--line)';
-  boton.textContent = faltaFoto ? 'Falta la foto del comprobante' : (m > 0 ? 'Cobrar ' + dinero(m) + ' en ' + nombres[formaCobro] : 'Cobrar');
+  const verbo = sinDeuda() ? 'Registrar depósito' : 'Cobrar';
+  boton.textContent = faltaFoto ? 'Falta la foto del comprobante' : (m > 0 ? verbo + ' ' + dinero(m) + ' en ' + nombres[formaCobro] : verbo);
   boton.style.opacity = faltaFoto ? '.6' : '';
 }
 
@@ -238,7 +313,16 @@ async function abrirCobro(id) {
     clienteCobro = id;
     facturasCobro = d.facturas || [];
     facturaElegida = null;
-    document.getElementById('cb-nombre').textContent = d.cliente.nombre;
+    nombreCobro = d.cliente.nombre;
+    const deposito = sinDeuda();
+    document.getElementById('cb-nombre').textContent = deposito ? 'Depósito' : nombreCobro;
+    document.getElementById('cb-cliente').textContent = deposito ? nombreCobro : '';
+    document.getElementById('cb-debe').style.display = deposito ? 'none' : '';
+    document.getElementById('cb-paso1').style.display = deposito ? 'none' : '';
+    document.getElementById('cb-todo').style.display = deposito ? 'none' : '';
+    document.getElementById('cb-label-monto').textContent = deposito ? '1 · ¿Cuánto deposita?' : '2 · ¿Cuánto paga?';
+    document.getElementById('cb-label-forma').textContent = deposito ? '2 · ¿Cómo paga?' : '3 · ¿Cómo paga?';
+    document.getElementById('cb-favor').textContent = Number(d.favor) > 0 ? 'Tiene ' + dinero(d.favor) + ' a favor' : '';
     document.getElementById('cb-saldo').textContent = dinero(deuda());
     document.getElementById('cb-monto').value = '';
     document.getElementById('cb-ref').value = '';
@@ -252,10 +336,12 @@ async function abrirCobro(id) {
 async function confirmarCobro() {
   const monto = parseFloat(document.getElementById('cb-monto').value) || 0;
   if (monto <= 0) { toast('Escribe cuánto paga.', 'error'); return; }
-  if (monto > tope() + 0.005) { toast('Es más de lo que debe (' + dinero(tope()) + ').', 'error'); return; }
+  if (facturaElegida && monto > tope() + 0.005) { toast('Es más de lo que debe (' + dinero(tope()) + '). Usa «Abono a la cuenta» para dejar saldo a favor.', 'error'); return; }
   if (FORMAS_CON_FOTO.indexOf(formaCobro) !== -1 && !fotoCobro) { toast('Toma o elige la foto del comprobante.', 'error'); return; }
   const boton = document.getElementById('btn-cobro');
   boton.disabled = true; boton.textContent = 'Registrando…';
+  const eraDeposito = sinDeuda();
+  const preguntaFavor = function (favor) { return Dialogo.confirmar('Quedarán ' + dinero(favor) + ' a favor de ' + nombreCobro + '. ¿Correcto?', { ok: 'Sí, registrar', peligro: false }); };
   try {
     // Cobro y foto van juntos: si la foto no llega, el cobro no se registra
     const datos = new FormData();
@@ -273,18 +359,34 @@ async function confirmarCobro() {
       const r = await resp.json().catch(function () { return { error: 'La sesión expiró: vuelve a entrar.' }; });
       return { resp: resp, r: r };
     };
+    // Paga de más: se pregunta antes de enviar
+    if (sobrante(monto) > 0) {
+      if (!await preguntaFavor(sobrante(monto))) return;
+      datos.set('permitir_favor', '1');
+    }
     let { resp, r } = await enviar();
-    // Abono igual a uno recién registrado: solo se repite si el usuario confirma que es otro pago
-    if (resp.status === 409 && r.repetido) {
-      if (!await Dialogo.confirmar(r.error, { ok: 'Es otro pago, registrar', peligro: true })) return;
-      datos.append('confirmar_repetido', '1');
+    // Los dos 409 pueden llegar uno tras otro; cada uno se pregunta y se reenvía una sola vez
+    while (resp.status === 409) {
+      if (r.repetido && !datos.has('confirmar_repetido')) {
+        // Abono igual a uno recién registrado: solo se repite si el usuario confirma que es otro pago
+        if (!await Dialogo.confirmar(r.error, { ok: 'Es otro pago, registrar', peligro: true })) return;
+        datos.set('confirmar_repetido', '1');
+      } else if (r.a_favor !== undefined && !datos.has('permitir_favor')) {
+        // La deuda cambió desde que se abrió la ventana: el servidor dice cuánto quedaría a favor
+        if (!await preguntaFavor(r.a_favor)) return;
+        datos.set('permitir_favor', '1');
+      } else break;
       ({ resp, r } = await enviar());
     }
     if (!resp.ok) throw new Error(r.error || 'No se pudo registrar el cobro');
     cerrarSheet('sheet-cobro');
     document.getElementById('rc-numero').textContent = r.numero;
     document.getElementById('rc-monto').textContent = dinero(r.monto);
+    document.getElementById('rc-titulo').textContent = eraDeposito ? 'Depósito registrado' : 'Cobro registrado';
     document.getElementById('rc-saldo').textContent = dinero(r.saldo);
+    document.getElementById('rc-saldo-fila').style.display = eraDeposito && !(Number(r.saldo) > 0) ? 'none' : 'flex';
+    document.getElementById('rc-favor').textContent = dinero(r.favor);
+    document.getElementById('rc-favor-fila').style.display = Number(r.favor) > 0 ? 'flex' : 'none';
     document.getElementById('rc-aplicado').textContent = r.aplicado.map(function (a) {
       return a.numero_factura + ': ' + dinero(a.monto) + (a.liquidada ? ' (pagada)' : ' (abono)');
     }).join(' · ');

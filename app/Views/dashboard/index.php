@@ -489,7 +489,7 @@ function haceTiempo(string $fecha): string {
             <p class="text-xs text-gray-400 mb-3">${entero(t.cantidad)} ventas</p>
             <div class="h-56"><canvas id="res-grafico"></canvas></div></div>`;
         h += tabla('Formas de pago', 'fas fa-money-bill-wave', ['Forma', 'Ventas', 'Monto'],
-            (d.formas || []).map(f => [esc(f.forma || 'Sin dato'), entero(f.ventas), '<b>' + dinero(f.monto) + '</b>']), 'Sin ventas');
+            (d.formas || []).map(f => [esc(f.forma === 'SALDO_FAVOR' ? 'Saldo a favor' : (f.forma || 'Sin dato')), entero(f.ventas), '<b>' + dinero(f.monto) + '</b>']), 'Sin ventas');
         h += '</div>';
 
         h += '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5 items-start">';

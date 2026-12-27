@@ -22,6 +22,9 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     // Anular un abono (cobro)
     $routes->post('clientes/abonos/(:num)/anular', 'ClienteController::anularAbono/$1', ['filter' => 'permiso:cobros.anular']);
 
+    // Devolver al cliente su saldo a favor
+    $routes->post('clientes/(:num)/devolver-favor', 'ClienteController::devolverFavor/$1', ['filter' => 'permiso:cobros.anular']);
+
     // Saldos anteriores (créditos de antes del sistema)
     $routes->post('clientes/(:num)/saldo-anterior', 'SaldoAnteriorController::guardar/$1', ['filter' => 'permiso:clientes.editar']);
     $routes->post('clientes/saldo-anterior/(:num)/anular', 'SaldoAnteriorController::anular/$1', ['filter' => 'permiso:clientes.eliminar']);

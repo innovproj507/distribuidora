@@ -40,6 +40,7 @@ $m = fn ($v) => '$' . number_format((float) $v, 2);
       <div class="flex justify-between text-xs py-0.5" style="color:var(--ink-soft)"><span><?= esc(ucfirst(strtolower($f))) ?></span><span class="font-mono"><?= $m($f === 'EFECTIVO' ? ($r['por_forma_ventas']['EFECTIVO'] ?? 0) + ($r['cobros']['EFECTIVO']['monto'] ?? 0) : $r['esperado'][$f]) ?></span></div>
     <?php endforeach; ?>
     <?php if ($r['credito'] > 0): ?><div class="flex justify-between text-xs py-0.5" style="color:var(--ink-soft)"><span>A crédito (no es dinero)</span><span class="font-mono"><?= $m($r['credito']) ?></span></div><?php endif; ?>
+    <?php if (($r['favor_usado'] ?? 0) > 0): ?><p class="text-xs text-right" style="color:var(--green)">de eso, <?= $m($r['favor_usado']) ?> con saldo a favor</p><?php endif; ?>
     <?php if ($r['entradas'] || $r['salidas']): ?><div class="flex justify-between text-xs py-0.5" style="color:var(--ink-soft)"><span>Entradas / salidas</span><span class="font-mono">+<?= $m($r['entradas']) ?> / −<?= $m($r['salidas']) ?></span></div><?php endif; ?>
   </div>
 

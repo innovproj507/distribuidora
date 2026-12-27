@@ -6,11 +6,13 @@
  */
 $dinero  = fn ($n) => '$' . number_format((float) $n, 2);
 $fecha   = fn ($f) => $f ? date('d/m/Y', strtotime((string) $f)) : '';
-$formas  = ['EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CHEQUE' => 'Cheque'];
 $nombreEmpresa = (string) ($empresa['nombre_comercial'] ?? $empresa['razon_social'] ?? 'Inversiones Arango');
 $ruc = trim((string) ($empresa['ruc'] ?? '')) . (!empty($empresa['dv']) ? ' DV ' . $empresa['dv'] : '');
 $limite = (float) ($cliente['limite_credito'] ?? 0);
-$totalPagado = array_sum(array_map(fn ($p) => (float) $p['monto'], $pagos));
+$favor = (float) ($favor ?? 0);
+// Devoluciones y saldo inicial no son pagos: se listan, pero no suman en lo pagado
+$sinDinero = \App\Libraries\CobroService::SIN_DINERO;
+$totalPagado = array_sum(array_map(fn ($p) => in_array($p['forma_pago'], $sinDinero, true) ? 0.0 : (float) $p['monto'], $pagos));
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -63,6 +65,9 @@ $totalPagado = array_sum(array_map(fn ($p) => (float) $p['monto'], $pagos));
     <div class="lbl"><?= esc($cliente['nombre'] ?? '') ?><?= !empty($cliente['codigo']) ? ' · ' . esc($cliente['codigo']) : '' ?></div>
     <div class="num <?= $total <= 0.004 ? 'cero' : '' ?>"><?= $dinero($total) ?></div>
     <div class="det"><?= $total <= 0.004 ? 'Su cuenta está al día. ¡Gracias!' : 'Saldo pendiente al ' . date('d/m/Y') ?></div>
+    <?php if ($favor > 0): ?>
+      <div class="det" style="margin-top:6px;color:var(--verde);font-weight:800;font-size:18px">Saldo a favor <?= $dinero($favor) ?></div>
+    <?php endif; ?>
     <?php if ($limite > 0): ?>
       <div class="det" style="margin-top:6px">Límite de crédito <?= $dinero($limite) ?> · Disponible <?= $dinero(max(0, $limite - $total)) ?></div>
     <?php endif; ?>
@@ -98,8 +103,8 @@ $totalPagado = array_sum(array_map(fn ($p) => (float) $p['monto'], $pagos));
     <?php foreach ($pagos as $p): ?>
       <div class="fila">
         <div class="izq">
-          <div class="t"><?= esc($p['numero']) ?> · <?= esc($formas[$p['forma_pago']] ?? $p['forma_pago']) ?></div>
-          <div class="s"><?= $fecha($p['fecha']) ?><?= !empty($p['aplicado']) ? ' · a ' . esc($p['aplicado']) : '' ?></div>
+          <div class="t"><?= esc($p['numero']) ?> · <?= esc(\App\Libraries\CobroService::etiqueta((string) $p['forma_pago'])) ?></div>
+          <div class="s"><?= $fecha($p['fecha']) ?><?= !empty($p['aplicado']) ? ' · a ' . esc($p['aplicado']) : '' ?><?= (float) ($p['a_favor'] ?? 0) > 0 ? ' · queda a favor ' . $dinero($p['a_favor']) : '' ?></div>
         </div>
         <div class="m verde">−<?= $dinero($p['monto']) ?></div>
       </div>

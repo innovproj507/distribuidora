@@ -138,7 +138,7 @@ class MovilController extends BaseController
             'headerTitle' => 'Punto de venta',
             'activeTab'   => 'vender',
             'clientes'    => Db::all(
-                "SELECT cliente_id, codigo, nombre, telefono, limite_credito, saldo_pendiente, dias_credito
+                "SELECT cliente_id, codigo, nombre, telefono, limite_credito, saldo_pendiente, dias_credito, " . \App\Libraries\CobroService::sqlFavor() . " AS favor
                  FROM clientes WHERE empresa_id = ? AND estado = 'activo' ORDER BY nombre",
                 [$this->empresaId()]
             ),
@@ -554,7 +554,7 @@ class MovilController extends BaseController
             'headerTitle' => 'Clientes',
             'activeTab'   => 'clientes',
             'clientes'    => Db::all(
-                "SELECT cliente_id, codigo, nombre, telefono, email, ruc, limite_credito, saldo_pendiente, dias_credito
+                "SELECT cliente_id, codigo, nombre, telefono, email, ruc, limite_credito, saldo_pendiente, dias_credito, " . \App\Libraries\CobroService::sqlFavor() . " AS favor
                  FROM clientes WHERE empresa_id = ? AND estado = 'activo' ORDER BY nombre",
                 [$this->empresaId()]
             ),
@@ -599,7 +599,9 @@ class MovilController extends BaseController
             // Total del día completo (la lista de abajo solo trae las últimas 60 ventas)
             'totalHoy'    => (float) Db::value("SELECT COALESCE(SUM(total), 0) FROM ventas WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() AND estado <> 'anulada'", [$this->sucursalId()]),
             'ventas'      => Db::all(
-                "SELECT v.venta_id, v.numero_factura, v.total, v.estado, v.forma_pago, v.fecha, (v.comprobante IS NOT NULL) AS tiene_comprobante, c.nombre AS cliente_nombre
+                "SELECT v.venta_id, v.numero_factura, v.total, v.estado, v.forma_pago, v.fecha, (v.comprobante IS NOT NULL) AS tiene_comprobante, c.nombre AS cliente_nombre,
+                        (SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = v.venta_id AND forma_pago = 'CREDITO') AS monto_credito,
+                        (SELECT COALESCE(SUM(monto), 0) FROM cobros_ventas WHERE venta_id = v.venta_id AND de_favor = 1) AS favor_usado
                  FROM ventas v LEFT JOIN clientes c ON v.cliente_id = c.cliente_id
                  WHERE v.sucursal_id = ? ORDER BY v.fecha DESC LIMIT 60",
                 [$this->sucursalId()]
@@ -628,7 +630,13 @@ class MovilController extends BaseController
     {
         if ($r = $this->exigir('clientes.ver', '/m/mas')) return $r;
 
+        $clientes = \App\Libraries\CobroService::clientesConSaldos((int) $this->empresaId());
+        $conFavor = array_values(array_filter($clientes, fn ($c) => (float) $c['favor'] > 0));
+
         return $this->render('movil.cobrar', [
+            'clientes'    => $clientes,
+            'conFavor'    => $conFavor,
+            'totalFavor'  => round(array_sum(array_column($conFavor, 'favor')), 2),
             'page_title'  => 'Por cobrar',
             'headerTitle' => 'Cuentas por cobrar',
             'activeTab'   => 'mas',
@@ -640,7 +648,7 @@ class MovilController extends BaseController
             ),
             'cobrosHoy'   => Db::all(
                 "SELECT forma_pago, COUNT(*) AS recibos, SUM(monto) AS total FROM cobros
-                 WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() GROUP BY forma_pago ORDER BY total DESC",
+                 WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() AND " . \App\Libraries\CobroService::sqlConDinero() . " GROUP BY forma_pago ORDER BY total DESC",
                 [$this->sucursalId()]
             ),
             'puedeCobrar' => Auth::can('ventas.crear') || Auth::can('pos.usar'),

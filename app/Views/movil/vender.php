@@ -6,6 +6,7 @@ $clientesJs = array_map(fn ($c) => [
     'nombre'     => $c['nombre'],
     'disponible' => max(0, (float) $c['limite_credito'] - (float) $c['saldo_pendiente']),
     'credito'    => (float) $c['limite_credito'] > 0,
+    'favor'      => (float) $c['favor'],
 ], $clientes);
 $puedeDescontar = $maxDescuentoPct > 0;
 ?>
@@ -75,6 +76,12 @@ $puedeDescontar = $maxDescuentoPct > 0;
       <button type="button" onclick="abrirSheet('sheet-cliente')" class="w-11 rounded-xl text-white text-xl flex-shrink-0" style="background:var(--navy)" title="Nuevo cliente">+</button>
     <?php endif; ?>
   </div>
+  <p id="cliente-favor" class="text-sm font-semibold" style="color:var(--green); display:none"></p>
+  <label id="favor-bloque" class="flex items-center gap-2 text-sm font-medium my-1 select-none" style="display:none">
+    <input type="checkbox" id="usar-favor" onchange="cambiarFavor()" style="width:18px; height:18px">
+    Usar saldo a favor
+  </label>
+  <p id="favor-nota" class="text-xs" style="color:var(--green)"></p>
   <p id="cliente-credito" class="text-xs mb-3" style="color:var(--ink-soft)"></p>
 
   <?php if ($puedeDescontar): ?>
@@ -91,7 +98,7 @@ $puedeDescontar = $maxDescuentoPct > 0;
   </div>
   <?php endif; ?>
 
-  <label class="field-label">Forma de pago</label>
+  <label class="field-label" id="forma-label">Forma de pago</label>
   <select id="forma-pago" class="field-input mb-3" style="font-family:'Inter'" onchange="elegirForma(this.value)">
     <option value="EFECTIVO">💵 Efectivo</option>
     <option value="YAPPY">📱 Yappy</option>
@@ -170,6 +177,10 @@ $puedeDescontar = $maxDescuentoPct > 0;
     <div class="flex justify-between text-xs mb-1"<?= $itbmsRate > 0 ? "" : " style=\"display:none\"" ?>><span>ITBMS (<?= rtrim(rtrim(number_format($itbmsRate * 100, 2), '0'), '.') ?>%)</span><span class="font-mono" id="tot-itbms">$0.00</span></div>
     <div class="flex justify-between text-xs mb-1" id="fila-desc" style="display:none"><span>Descuento</span><span class="font-mono" id="tot-desc">−$0.00</span></div>
     <div class="flex justify-between items-center mt-1"><span class="text-sm font-medium">Total</span><span class="font-mono text-xl font-semibold" id="tot-total">$0.00</span></div>
+    <div id="filas-favor" style="display:none">
+      <div class="flex justify-between text-xs mt-1"><span>Saldo a favor</span><span class="font-mono" id="tot-favor">−$0.00</span></div>
+      <div class="flex justify-between text-sm font-semibold mt-1"><span>Falta pagar</span><span class="font-mono" id="tot-resto">$0.00</span></div>
+    </div>
   </div>
 
   <button type="button" id="btn-cobrar" onclick="confirmarVenta()" class="btn-primario" style="background:var(--teal)">Cobrar</button>
@@ -195,6 +206,7 @@ $puedeDescontar = $maxDescuentoPct > 0;
   <div class="card mb-4 text-left">
     <div class="flex justify-between text-sm mb-1"><span>Total</span><span class="font-mono font-semibold" id="exito-total"></span></div>
     <div class="flex justify-between text-sm" id="exito-vuelto-fila"><span>Vuelto</span><span class="font-mono font-semibold text-lg" id="exito-vuelto"></span></div>
+    <p class="text-sm font-semibold mt-2" id="exito-favor" style="color:var(--green); display:none"></p>
   </div>
   <a id="exito-comprobante" href="#" class="block w-full py-3 rounded-xl font-semibold mb-2" style="background:var(--orange-light); color:var(--orange); display:none">📎 Falta la foto del comprobante — adjuntar</a>
   <button type="button" onclick="imprimirUltimaVenta()" class="block w-full py-3 rounded-xl font-semibold mb-2 text-white" style="background:var(--navy)">🖨️ Imprimir ticket</button>
@@ -290,7 +302,7 @@ $puedeDescontar = $maxDescuentoPct > 0;
 <script src="/assets/js/escaner.js?v=1"></script>
 <script src="/assets/js/lector-teclado.js?v=2"></script>
 <script src="/assets/js/foto-producto.js?v=1"></script>
-<script src="/assets/js/ticket.js?v=7"></script>
+<script src="/assets/js/ticket.js?v=8"></script>
 <script>
 const ITBMS_RATE  = <?= json_encode($itbmsRate) ?>;
 const DEPOSITO_ID = <?= json_encode((int) ($deposito_actual['deposito_id'] ?? 0)) ?>;
@@ -614,25 +626,31 @@ function renderTotales() {
 
   // Efectivo: vuelto y botones de billete (exacto + los billetes que alcanzan)
   const recibido = parseFloat(document.getElementById('monto-recibido').value) || 0;
-  document.getElementById('monto-vuelto').textContent = dinero(Math.max(0, recibido - t.total));
+  const favor = favorAplicado(t.total);
+  const resto = redondear(t.total - favor);
+  document.getElementById('filas-favor').style.display = favor > 0 ? 'block' : 'none';
+  document.getElementById('tot-favor').textContent = '−' + dinero(favor);
+  document.getElementById('tot-resto').textContent = dinero(resto);
+  pintarPago(t.total, favor);
+  document.getElementById('monto-vuelto').textContent = dinero(Math.max(0, recibido - resto));
   const recDig = parseFloat(document.getElementById('recibido-digital').value) || 0;
   document.getElementById('vuelto-digital').textContent = dinero(recDig > 0 ? Math.max(0, recDig - t.total) : 0);
   const sugeridos = [];
-  if (t.total > 0) {
+  if (resto > 0) {
     [1, 5, 10, 20, 50, 100].forEach(function (b) {
-      const v = Math.ceil((t.total - 0.001) / b) * b;
-      if (v > t.total + 0.001 && sugeridos.indexOf(v) === -1 && sugeridos.length < 4) sugeridos.push(v);
+      const v = Math.ceil((resto - 0.001) / b) * b;
+      if (v > resto + 0.001 && sugeridos.indexOf(v) === -1 && sugeridos.length < 4) sugeridos.push(v);
     });
   }
-  document.getElementById('billetes').innerHTML = t.total > 0
-    ? '<button type="button" onclick="fijarRecibido(' + t.total + ')" class="chip" style="font-weight:600">Exacto</button>' +
+  document.getElementById('billetes').innerHTML = resto > 0
+    ? '<button type="button" onclick="fijarRecibido(' + resto + ')" class="chip" style="font-weight:600">Exacto</button>' +
       sugeridos.map(function (v) { return '<button type="button" onclick="fijarRecibido(' + v + ')" class="chip font-mono">' + dinero(v) + '</button>'; }).join('')
     : '';
 
   // Mixto: lo que falta o el vuelto
   if (formaPago === 'MIXTO') {
     const m = montosMixto();
-    const falta = redondear(t.total - m.suma);
+    const falta = redondear(resto - m.suma);
     const el = document.getElementById('mixto-estado');
     if (falta > 0.005) { el.textContent = 'Falta ' + dinero(falta); el.style.color = 'var(--red)'; }
     else if (falta < -0.005) { el.textContent = 'Vuelto ' + dinero(-falta) + (m.EFECTIVO + 0.005 < -falta ? ' — el vuelto solo puede salir del efectivo' : ''); el.style.color = m.EFECTIVO + 0.005 < -falta ? 'var(--red)' : 'var(--teal-dark)'; }
@@ -659,6 +677,122 @@ function tipoDescuento(tipo) {
   renderTotales();
 }
 
+// ── Saldo a favor ────────────────────────────────────────────────────────────
+
+const DIGITALES = ['YAPPY', 'TRANSFERENCIA'];
+
+// Cuánto del saldo a favor se usa. Si por Yappy / transferencia entra más de lo que faltaba, se usa
+// menos favor (así lo registra el servidor: el favor nunca da vuelto).
+function calcularFavor(total, favor, usar, forma, recDigital) {
+  if (!usar || !(favor > 0) || forma === 'CREDITO') return 0;
+  let usado = redondear(Math.min(favor, total));
+  if (DIGITALES.indexOf(forma) !== -1 && recDigital > total - usado + 0.005) usado = redondear(Math.max(0, total - recDigital));
+  return usado;
+}
+
+/**
+ * Arma los pagos de la venta. d = { total, forma, favor (del cliente), usar, recibido, recDigital,
+ * mixto, cliente (bool), disponible }. Devuelve { error } o { pagos, vuelto, favor }.
+ */
+function armarPagos(d) {
+  const favor = d.cliente ? calcularFavor(d.total, d.favor, d.usar, d.forma, d.recDigital) : 0;
+  const resto = redondear(d.total - favor);
+  const conFavor = favor > 0 ? [{ forma_pago: 'SALDO_FAVOR', monto: favor }] : [];
+  if (favor > 0 && resto <= 0.004) return { pagos: conFavor, vuelto: 0, favor: favor };
+
+  // A crédito el saldo a favor se gasta solo: cuenta además del crédito disponible
+  const alcanza = function (credito) { return credito <= redondear(d.disponible + d.favor - favor) + 0.01; };
+  const sinCredito = function () {
+    return { error: 'Crédito insuficiente. Disponible: ' + dinero(d.disponible) + (d.favor - favor > 0 ? ' más ' + dinero(d.favor - favor) + ' a favor' : '') };
+  };
+  let pagos, vuelto = 0;
+
+  if (d.forma === 'MIXTO') {
+    const m = Object.assign({}, d.mixto);
+    if (m.suma < resto - 0.005) return { error: 'Falta ' + dinero(resto - m.suma) + ' por repartir.' };
+    const exceso = redondear(m.suma - resto);
+    if (exceso > m.EFECTIVO + 0.005) return { error: 'Lo que no es efectivo no puede pasar del total (el vuelto sale del efectivo).' };
+    if (m.CREDITO > 0) {
+      if (!d.cliente) return { error: 'Elige un cliente para la parte a crédito.' };
+      if (!alcanza(m.CREDITO)) return sinCredito();
+    }
+    // Con saldo a favor se manda solo el efectivo que se queda (el vuelto se calcula aquí)
+    if (favor > 0) m.EFECTIVO = redondear(m.EFECTIVO - exceso);
+    pagos = ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA', 'TARJETA', 'CREDITO'].filter(function (f) { return m[f] > 0; }).map(function (f) { return { forma_pago: f, monto: m[f] }; });
+    vuelto = Math.max(0, exceso);
+  } else {
+    if (d.forma === 'CREDITO') {
+      if (!d.cliente) return { error: 'Elige un cliente para vender a crédito.' };
+      if (!alcanza(d.total)) return sinCredito();
+    }
+    if (d.forma === 'EFECTIVO' && d.recibido > 0 && d.recibido < resto - 0.005) return { error: 'El monto recibido es menor al total.' };
+    // Monto 0 = el servidor registra el pago por el total exacto; con saldo a favor va el resto escrito
+    pagos = [{ forma_pago: d.forma, monto: favor > 0 ? resto : 0 }];
+    vuelto = d.forma === 'EFECTIVO' && d.recibido > 0 ? Math.max(0, redondear(d.recibido - resto)) : 0;
+
+    // Yappy / transferencia por más del total: el pago va por lo recibido y el servidor saca el vuelto de la caja
+    if (DIGITALES.indexOf(d.forma) !== -1 && d.recDigital > 0) {
+      if (d.recDigital < resto - 0.005) return { error: 'El monto recibido es menor al total.' };
+      if (d.recDigital > d.total + 0.005) {
+        pagos[0].monto = d.recDigital;
+        vuelto = redondear(d.recDigital - d.total);
+      }
+    }
+  }
+  return { pagos: conFavor.concat(pagos), vuelto: vuelto, favor: favor };
+}
+
+function usaFavor() { return document.getElementById('usar-favor').checked; }
+function recibidoDigital() { return redondear(parseFloat(document.getElementById('recibido-digital').value) || 0); }
+
+function favorAplicado(total) {
+  const c = clienteSeleccionado();
+  return c ? calcularFavor(total, c.favor, usaFavor(), formaPago, recibidoDigital()) : 0;
+}
+
+function cambiarFavor() {
+  document.getElementById('monto-recibido').value = '';
+  document.getElementById('recibido-digital').value = '';
+  renderTotales();
+  guardarCarrito();
+}
+
+// Qué bloques de pago se ven (si el saldo a favor cubre todo no se pide otra forma) y avisos del cliente
+function pintarPago(total, favor) {
+  const cubre = favor > 0 && total - favor <= 0.004;
+  const ver = function (id, si, como) { document.getElementById(id).style.display = si ? (como || 'block') : 'none'; };
+  ver('forma-label', !cubre);
+  ver('forma-pago', !cubre);
+  ver('bloque-efectivo', !cubre && formaPago === 'EFECTIVO');
+  ver('bloque-mixto', !cubre && formaPago === 'MIXTO');
+  // Yappy / transferencia (o mixto que los incluya): referencia del comprobante y notas
+  ver('bloque-referencia', !cubre && ['YAPPY', 'TRANSFERENCIA', 'MIXTO'].indexOf(formaPago) !== -1);
+  // Tarjeta (datáfono): nº de autorización del voucher
+  ver('bloque-tarjeta', !cubre && (formaPago === 'TARJETA' || formaPago === 'MIXTO'));
+
+  const c = clienteSeleccionado();
+  const tiene = c ? c.favor : 0;
+  document.getElementById('cliente-favor').textContent = tiene > 0 ? 'Tiene ' + dinero(tiene) + ' a favor' : '';
+  ver('cliente-favor', tiene > 0);
+  ver('favor-bloque', tiene > 0 && formaPago !== 'CREDITO', 'flex');
+
+  let nota = '';
+  if (tiene > 0 && total > 0) {
+    if (formaPago === 'CREDITO') {
+      const usa = Math.min(tiene, total);
+      nota = 'Se usarán ' + dinero(usa) + ' de su saldo a favor; quedará debiendo ' + dinero(redondear(total - usa)) + '.';
+    } else {
+      if (usaFavor() && favor < Math.min(tiene, total) - 0.004) {
+        nota = 'Como recibió ' + dinero(recibidoDigital()) + ', ' + (favor > 0 ? 'solo se usan ' + dinero(favor) + ' de su saldo a favor.' : 'no se usa su saldo a favor.');
+      }
+      // La parte a crédito del pago mixto también gasta lo que quede a favor
+      const credito = formaPago === 'MIXTO' && !cubre ? Math.min(montosMixto().CREDITO, redondear(tiene - favor)) : 0;
+      if (credito > 0) nota = 'La parte a crédito usa ' + dinero(credito) + ' más de su saldo a favor.';
+    }
+  }
+  document.getElementById('favor-nota').textContent = nota;
+}
+
 function montosMixto() {
   const m = { EFECTIVO: 0, YAPPY: 0, TRANSFERENCIA: 0, TARJETA: 0, CREDITO: 0, suma: 0 };
   document.querySelectorAll('.mx-monto').forEach(function (el) {
@@ -673,7 +807,8 @@ function montosMixto() {
 // Al tocar un campo vacío del pago mixto, lo llena con lo que falta
 function completarMixto(el) {
   if (el.value !== '') return;
-  const falta = redondear(totales().total - montosMixto().suma);
+  const total = totales().total;
+  const falta = redondear(total - favorAplicado(total) - montosMixto().suma);
   if (falta > 0) { el.value = falta.toFixed(2); renderTotales(); }
 }
 
@@ -685,16 +820,10 @@ function abrirCarrito() {
 function elegirForma(forma) {
   formaPago = forma;
   document.getElementById('forma-pago').value = forma;
-  document.getElementById('bloque-efectivo').style.display = forma === 'EFECTIVO' ? 'block' : 'none';
-  document.getElementById('bloque-mixto').style.display = forma === 'MIXTO' ? 'block' : 'none';
-  // Yappy / transferencia (o mixto que los incluya): referencia del comprobante y notas
-  document.getElementById('bloque-referencia').style.display = ['YAPPY', 'TRANSFERENCIA', 'MIXTO'].indexOf(forma) !== -1 ? 'block' : 'none';
-  // Tarjeta (datáfono): nº de autorización del voucher
-  document.getElementById('bloque-tarjeta').style.display = forma === 'TARJETA' || forma === 'MIXTO' ? 'block' : 'none';
   // "Monto recibido" + vuelto en efectivo solo con un único pago digital (en mixto el vuelto sale del efectivo)
   document.getElementById('bloque-recibido-digital').style.display = forma === 'YAPPY' || forma === 'TRANSFERENCIA' ? 'flex' : 'none';
   document.getElementById('ref-etiqueta').textContent = forma === 'YAPPY' ? 'Referencia de Yappy' : (forma === 'TRANSFERENCIA' ? 'Referencia de la transferencia' : 'Referencia (Yappy / transferencia)');
-  cambiarCliente();
+  pintarCredito();
   renderTotales();
 }
 
@@ -703,7 +832,14 @@ function clienteSeleccionado() {
   return CLIENTES.find(function (c) { return c.id === id; }) || null;
 }
 
+// Otro cliente: la casilla de saldo a favor empieza apagada
 function cambiarCliente() {
+  document.getElementById('usar-favor').checked = false;
+  pintarCredito();
+  renderTotales();
+}
+
+function pintarCredito() {
   const c = clienteSeleccionado();
   const el = document.getElementById('cliente-credito');
   const conCredito = formaPago === 'CREDITO' || formaPago === 'MIXTO';
@@ -725,6 +861,7 @@ function carritoComoDatos() {
       return { producto_id: it.p.producto_id, unidad_id: it.u ? it.u.unidad_id : 0, cantidad: it.cantidad, nombre: it.p.nombre };
     }),
     cliente_id: document.getElementById('carrito-cliente').value || '',
+    usar_favor: usaFavor(),
     total: totales().total,
     ts: Date.now(),
   };
@@ -739,6 +876,7 @@ function vaciarCarrito() {
   Object.keys(carrito).forEach(function (k) { delete carrito[k]; });
   document.getElementById('monto-recibido').value = '';
   document.getElementById('carrito-cliente').value = '';
+  document.getElementById('usar-favor').checked = false;
   const dv = document.getElementById('desc-valor');
   if (dv) dv.value = '';
   const da = document.getElementById('desc-activo');
@@ -779,6 +917,8 @@ async function cargarCarrito(datos) {
   });
   document.getElementById('carrito-cliente').value = CLIENTES.some(function (c) { return String(c.id) === String(datos.cliente_id); }) ? datos.cliente_id : '';
   cambiarCliente();
+  const conFavor = clienteSeleccionado();
+  document.getElementById('usar-favor').checked = !!(datos.usar_favor && conFavor && conFavor.favor > 0);
   actualizarCarrito();
   if (quitados.length) toast('Ya no se pueden vender: ' + quitados.join(', '), 'error');
   if (sinStock.length) toast('Revisa la cantidad (no alcanza el stock): ' + sinStock.join(', '), 'error');
@@ -878,44 +1018,15 @@ async function confirmarVenta() {
     return;
   }
 
-  let pagos, vuelto = 0;
-  if (formaPago === 'MIXTO') {
-    const m = montosMixto();
-    if (m.suma < t.total - 0.005) { toast('Falta ' + dinero(t.total - m.suma) + ' por repartir.', 'error'); return; }
-    const exceso = redondear(m.suma - t.total);
-    if (exceso > m.EFECTIVO + 0.005) { toast('Lo que no es efectivo no puede pasar del total (el vuelto sale del efectivo).', 'error'); return; }
-    if (m.CREDITO > 0) {
-      if (!cliente) { toast('Elige un cliente para la parte a crédito.', 'error'); return; }
-      if (m.CREDITO > cliente.disponible + 0.01) { toast('Crédito insuficiente. Disponible: ' + dinero(cliente.disponible), 'error'); return; }
-    }
-    pagos = ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA', 'TARJETA', 'CREDITO'].filter(function (f) { return m[f] > 0; }).map(function (f) { return { forma_pago: f, monto: m[f] }; });
-    vuelto = Math.max(0, exceso);
-  } else {
-    if (formaPago === 'CREDITO') {
-      if (!cliente) { toast('Elige un cliente para vender a crédito.', 'error'); return; }
-      if (t.total > cliente.disponible + 0.01) { toast('Crédito insuficiente. Disponible: ' + dinero(cliente.disponible), 'error'); return; }
-    }
-    if (formaPago === 'EFECTIVO' && recibido > 0 && recibido < t.total - 0.005) {
-      toast('El monto recibido es menor al total.', 'error');
-      return;
-    }
-    // Monto 0 = el servidor registra el pago por el total exacto. El vuelto se calcula aquí.
-    pagos = [{ forma_pago: formaPago, monto: 0 }];
-    vuelto = formaPago === 'EFECTIVO' && recibido > 0 ? Math.max(0, recibido - t.total) : 0;
-
-    // Yappy / transferencia por más del total: el pago va por lo recibido y el servidor saca el vuelto de la caja
-    if (formaPago === 'YAPPY' || formaPago === 'TRANSFERENCIA') {
-      const recDig = redondear(parseFloat(document.getElementById('recibido-digital').value) || 0);
-      if (recDig > 0 && recDig < t.total - 0.005) {
-        toast('El monto recibido es menor al total.', 'error');
-        return;
-      }
-      if (recDig > t.total + 0.005) {
-        pagos = [{ forma_pago: formaPago, monto: recDig }];
-        vuelto = redondear(recDig - t.total);
-        if (!await Dialogo.confirmar('Recibido ' + dinero(recDig) + ' por ' + (formaPago === 'YAPPY' ? 'Yappy' : 'transferencia') + '. Vas a dar ' + dinero(vuelto) + ' de vuelto en EFECTIVO de la caja. ¿Continuar?')) return;
-      }
-    }
+  const armado = armarPagos({
+    total: t.total, forma: formaPago, favor: cliente ? cliente.favor : 0, usar: usaFavor(),
+    recibido: recibido, recDigital: recibidoDigital(), mixto: montosMixto(),
+    cliente: !!cliente, disponible: cliente ? cliente.disponible : 0,
+  });
+  if (armado.error) { toast(armado.error, 'error'); return; }
+  const pagos = armado.pagos, vuelto = armado.vuelto;
+  if (DIGITALES.indexOf(formaPago) !== -1 && vuelto > 0.005) {
+    if (!await Dialogo.confirmar('Recibido ' + dinero(recibidoDigital()) + ' por ' + (formaPago === 'YAPPY' ? 'Yappy' : 'transferencia') + '. Vas a dar ' + dinero(vuelto) + ' de vuelto en EFECTIVO de la caja. ¿Continuar?')) return;
   }
 
   // Referencia del comprobante: va en las líneas de Yappy / transferencia; las notas, en la venta
@@ -939,7 +1050,7 @@ async function confirmarVenta() {
     tipo: 'venta',
     cliente_id: cliente ? cliente.id : null,
     pagos: pagos,
-    forma_pago: formaPago,
+    forma_pago: pagos.length > 1 ? 'MIXTO' : pagos[0].forma_pago,
     descuento: t.desc,
     notas: notasPago ? 'Venta desde móvil — ' + notasPago : 'Venta desde móvil',
     aplicar_itbms: true,
@@ -982,6 +1093,12 @@ async function confirmarVenta() {
     document.getElementById('exito-vuelto').textContent = dinero(vuelto);
     document.getElementById('exito-vuelto-fila').style.display = vuelto > 0.005 ? 'flex' : 'none';
     document.getElementById('exito-ticket').href = '/m/ventas?venta=' + res.venta_id;
+    const usado = Number(res.favor_usado) || 0;
+    const lineaFavor = document.getElementById('exito-favor');
+    lineaFavor.textContent = usado > 0 ? 'Pagado con saldo a favor ' + dinero(usado) + '. Le quedan ' + dinero(res.favor_queda) + '.' : '';
+    lineaFavor.style.display = usado > 0 ? 'block' : 'none';
+    // El cliente queda al día en esta pantalla sin recargar: saldo a favor y crédito disponible
+    if (cliente) actualizarCliente(cliente, pagos, res);
     ultimaVentaId = res.venta_id;
     abrirSheet('sheet-exito');
   } catch (e) {
@@ -990,6 +1107,14 @@ async function confirmarVenta() {
     boton.disabled = false;
     boton.textContent = 'Cobrar';
   }
+}
+
+function actualizarCliente(cliente, pagos, res) {
+  const deuda = pagos.reduce(function (s, p) {
+    return p.forma_pago === 'CREDITO' || p.forma_pago === 'SALDO_FAVOR' ? s + (p.monto > 0 ? p.monto : Number(res.total)) : s;
+  }, 0);
+  cliente.disponible = Math.max(0, redondear(cliente.disponible - Math.max(0, deuda - (Number(res.favor_usado) || 0))));
+  cliente.favor = Number(res.favor_queda) || 0;
 }
 
 function nuevaVenta() {
@@ -1016,7 +1141,7 @@ async function crearClienteRapido(ev) {
       },
     });
     const limite = parseFloat(res.limite_credito) || 0;
-    CLIENTES.push({ id: res.cliente_id, nombre: res.nombre, disponible: limite, credito: limite > 0 });
+    CLIENTES.push({ id: res.cliente_id, nombre: res.nombre, disponible: limite, credito: limite > 0, favor: 0 });
     const select = document.getElementById('carrito-cliente');
     select.add(new Option(res.nombre, res.cliente_id, true, true));
     cambiarCliente();

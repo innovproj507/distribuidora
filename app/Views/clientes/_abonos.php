@@ -6,7 +6,10 @@ $puedeAnular = \App\Libraries\Auth::can('cobros.anular');
 $sucursalActiva = (int) ($sucursalActiva ?? 0);
 $dinero = fn ($n) => '$' . number_format((float) $n, 2);
 $colorForma = ['EFECTIVO' => 'bg-emerald-500', 'YAPPY' => 'bg-sky-500', 'TRANSFERENCIA' => 'bg-indigo-500', 'TARJETA' => 'bg-violet-500', 'CHEQUE' => 'bg-amber-500'];
-$totalAbonado = 0.0;
+$etiqueta = fn ($f) => \App\Libraries\CobroService::etiqueta((string) $f);
+// Los cobros de SIN_DINERO (devolución de producto, saldo inicial) no son dinero recibido: no suman
+$conDinero = array_filter($abonos, fn ($a) => !in_array($a['forma_pago'], \App\Libraries\CobroService::SIN_DINERO, true));
+$totalAbonado = array_sum(array_column($conDinero, 'monto'));
 
 /** Líneas "a qué se aplicó" + devuelto al cliente, para escritorio y tarjeta. */
 $aplicadoHtml = function (array $ab) use ($sucursalActiva, $dinero): string {
@@ -22,9 +25,17 @@ $aplicadoHtml = function (array $ab) use ($sucursalActiva, $dinero): string {
         } else {
             $h .= '<span class="font-bold text-gray-700">' . esc($num) . '</span>';
         }
-        $h .= ' <span class="text-gray-500">' . $dinero($a['monto']) . '</span></div>';
+        $h .= ' <span class="text-gray-500">' . $dinero($a['monto']) . '</span>';
+        if (!empty($a['de_favor'])) $h .= ' <span class="text-emerald-600">(saldo a favor)</span>';
+        $h .= '</div>';
     }
-    $resto = round((float) $ab['monto'] - $suma, 2);
+    if ((float) ($ab['a_favor'] ?? 0) > 0.004) {
+        $h .= '<div class="text-xs text-emerald-600 font-semibold">Queda a favor ' . $dinero($ab['a_favor']) . '</div>';
+    }
+    if ((float) ($ab['favor_devuelto'] ?? 0) > 0.004) {
+        $h .= '<div class="text-xs text-amber-600 font-semibold">Devuelto del saldo a favor ' . $dinero($ab['favor_devuelto']) . '</div>';
+    }
+    $resto = round((float) $ab['monto'] - $suma - (float) ($ab['a_favor'] ?? 0) - (float) ($ab['favor_devuelto'] ?? 0), 2);
     if ($resto > 0.004) {
         $h .= '<div class="text-xs text-amber-600 font-semibold">Devuelto al cliente ' . $dinero($resto) . '</div>';
     }
@@ -58,13 +69,13 @@ $anuladoTxt = fn (array $a): string => 'Anulado ' . date('d/m/Y', strtotime($a['
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
-            <?php foreach ($abonos as $ab): $totalAbonado += (float) $ab['monto']; ?>
+            <?php foreach ($abonos as $ab): ?>
             <tr class="hover:bg-sky-50/40 transition-colors align-top">
                 <td class="px-5 py-3 text-xs text-gray-500 whitespace-nowrap"><?= esc(date('d/m/Y H:i', strtotime($ab['fecha']))) ?></td>
                 <td class="px-5 py-3 font-bold"><?= esc($ab['numero'] ?? '') ?></td>
                 <td class="px-5 py-3 text-right font-bold text-emerald-600"><?= $dinero($ab['monto']) ?></td>
                 <td class="px-5 py-3">
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold text-white <?= esc($colorForma[$ab['forma_pago']] ?? 'bg-slate-400', 'attr') ?>"><?= esc($ab['forma_pago']) ?></span>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold text-white <?= esc($colorForma[$ab['forma_pago']] ?? 'bg-slate-400', 'attr') ?>"><?= esc(in_array($ab['forma_pago'], \App\Libraries\CobroService::SIN_DINERO, true) ? $etiqueta($ab['forma_pago']) : $ab['forma_pago']) ?></span>
                     <?php if (!empty($ab['referencia'])): ?><div class="text-xs text-gray-400 mt-1"><?= esc($ab['referencia']) ?></div><?php endif; ?>
                 </td>
                 <td class="px-5 py-3"><?= $aplicadoHtml($ab) ?></td>
@@ -77,7 +88,7 @@ $anuladoTxt = fn (array $a): string => 'Anulado ' . date('d/m/Y', strtotime($a['
         </tbody>
         <tfoot>
             <tr class="bg-gray-50/80 font-bold">
-                <td class="px-5 py-3" colspan="2">Total abonado (<?= count($abonos) ?>)</td>
+                <td class="px-5 py-3" colspan="2">Total abonado (<?= count($conDinero) ?>)</td>
                 <td class="px-5 py-3 text-right text-emerald-600"><?= $dinero($totalAbonado) ?></td>
                 <td colspan="<?= $puedeAnular ? 6 : 5 ?>"></td>
             </tr>
@@ -96,7 +107,7 @@ $anuladoTxt = fn (array $a): string => 'Anulado ' . date('d/m/Y', strtotime($a['
             </div>
             <div class="text-right">
                 <div class="font-bold text-emerald-600"><?= $dinero($ab['monto']) ?></div>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold text-white <?= esc($colorForma[$ab['forma_pago']] ?? 'bg-slate-400', 'attr') ?>"><?= esc($ab['forma_pago']) ?></span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold text-white <?= esc($colorForma[$ab['forma_pago']] ?? 'bg-slate-400', 'attr') ?>"><?= esc(in_array($ab['forma_pago'], \App\Libraries\CobroService::SIN_DINERO, true) ? $etiqueta($ab['forma_pago']) : $ab['forma_pago']) ?></span>
             </div>
         </div>
         <?php if (!empty($ab['referencia'])): ?><div class="text-xs text-gray-400 mt-1">Ref: <?= esc($ab['referencia']) ?></div><?php endif; ?>
@@ -109,8 +120,8 @@ $anuladoTxt = fn (array $a): string => 'Anulado ' . date('d/m/Y', strtotime($a['
     </div>
     <?php endforeach; ?>
     <div class="bg-gray-50 rounded-2xl border border-gray-100 p-4 flex justify-between font-bold">
-        <span>Total abonado (<?= count($abonos) ?>)</span>
-        <span class="text-emerald-600"><?= $dinero(array_sum(array_column($abonos, 'monto'))) ?></span>
+        <span>Total abonado (<?= count($conDinero) ?>)</span>
+        <span class="text-emerald-600"><?= $dinero($totalAbonado) ?></span>
     </div>
 </div>
 <?php endif; ?>

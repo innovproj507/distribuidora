@@ -57,7 +57,9 @@ class VentaController extends BaseController
         $ventas = Db::all(
             "SELECT v.*, c.nombre AS cliente_nombre, u.username AS vendedor_nombre,
                     (SELECT GROUP_CONCAT(DISTINCT forma_pago ORDER BY monto DESC SEPARATOR ',') FROM ventas_pagos WHERE venta_id = v.venta_id) AS formas_pago,
-                    (SELECT GROUP_CONCAT(DISTINCT co.forma_pago ORDER BY co.cobro_id SEPARATOR ',') FROM cobros_ventas cv JOIN cobros co ON co.cobro_id = cv.cobro_id WHERE cv.venta_id = v.venta_id) AS formas_abono
+                    (SELECT GROUP_CONCAT(DISTINCT co.forma_pago ORDER BY co.cobro_id SEPARATOR ',') FROM cobros_ventas cv JOIN cobros co ON co.cobro_id = cv.cobro_id WHERE cv.venta_id = v.venta_id AND cv.de_favor = 0) AS formas_abono,
+                    (SELECT COALESCE(SUM(monto), 0) FROM ventas_pagos WHERE venta_id = v.venta_id AND forma_pago = 'CREDITO') AS monto_credito,
+                    (SELECT COALESCE(SUM(monto), 0) FROM cobros_ventas WHERE venta_id = v.venta_id AND de_favor = 1) AS favor_usado
              FROM ventas v
              LEFT JOIN clientes c ON v.cliente_id = c.cliente_id
              LEFT JOIN users u ON v.vendedor_id = u.id
@@ -288,13 +290,13 @@ class VentaController extends BaseController
      *
      * @return array{caja_id: ?int, cerrada: bool, hora: string}|string mensaje de error
      */
-    /** ¿Todos los pagos de la venta son a CREDITO? */
+    /** ¿Todos los pagos de la venta son a CREDITO o con saldo a favor? (no entra dinero) */
     private static function soloCredito(array $data): bool
     {
         $formas = !empty($data['pagos']) && is_array($data['pagos'])
             ? array_map(fn ($p) => strtoupper(trim((string) ($p['forma_pago'] ?? ''))), $data['pagos'])
             : [strtoupper(trim((string) ($data['forma_pago'] ?? '')))];
-        return $formas !== [] && !array_diff($formas, ['CREDITO']);
+        return $formas !== [] && !array_diff($formas, ['CREDITO', 'SALDO_FAVOR']);
     }
 
     private function validarFechaAnterior(string $fecha, array $data): array|string
@@ -374,7 +376,11 @@ class VentaController extends BaseController
             }
         }
 
+        $favorUsado = \App\Libraries\CobroService::favorUsado($ventaId);
+
         return $this->render('ventas.detalle', [
+            'favor_usado'   => $favorUsado,
+            'favor_cliente' => $venta['cliente_id'] ? \App\Libraries\CobroService::favor((int) $venta['cliente_id'], (int) $this->empresaId()) : 0.0,
             'anulables'     => $anulables,
             'abono_repetido' => $repetido && (int) $repetido['venta_id'] === $ventaId ? $repetido : null,
             'page_title'    => 'Venta ' . $venta['numero_factura'],
@@ -388,7 +394,10 @@ class VentaController extends BaseController
                  WHERE d.venta_id = ?",
                 [$ventaId]
             ),
-            'pagos_venta' => Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$ventaId]),
+            // Lo pagado con saldo a favor sale como SALDO_FAVOR; CREDITO queda con lo fiado de verdad
+            'pagos_venta' => \App\Libraries\CobroService::pagosConFavor(
+                Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$ventaId]), $favorUsado
+            ),
             // Devoluciones parciales (cada una con su nota de crédito)
             'devoluciones' => Db::all(
                 "SELECT dv.*, n.numero AS nota, n.motivo AS nota_motivo, p.nombre AS producto, d.factor AS factor, u.username AS usuario
@@ -404,7 +413,7 @@ class VentaController extends BaseController
                 "SELECT c.cobro_id, c.numero, c.fecha, c.forma_pago, c.referencia, c.notas, cv.monto, u.username AS usuario,
                         c.comprobante, c.usuario_id, c.sucursal_id
                  FROM cobros_ventas cv JOIN cobros c ON c.cobro_id = cv.cobro_id LEFT JOIN users u ON u.id = c.usuario_id
-                 WHERE cv.venta_id = ? ORDER BY c.fecha, c.cobro_id",
+                 WHERE cv.venta_id = ? AND cv.de_favor = 0 ORDER BY c.fecha, c.cobro_id",
                 [$ventaId]
             ),
             'falta_pagar' => $this->faltaPagar($venta),
@@ -436,9 +445,12 @@ class VentaController extends BaseController
     {
         $d = $this->jsonInput();
         try {
+            // Antes de la transacción: agregarLinea() bloquea primero al cliente
+            $clienteId = VentaService::clienteDeVenta($ventaId);
             Db::begin();
             $r = VentaService::agregarLinea($ventaId, $d, isset($d['forma_pago']) ? (string) $d['forma_pago'] : null, [
                 'empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'deposito_id' => $this->depositoId(),
+                'cliente_id' => $clienteId,
             ]);
             Db::commit();
         } catch (\Throwable $e) {
@@ -484,8 +496,9 @@ class VentaController extends BaseController
             : ($motivoTipo !== '' ? $motivoTipo : 'Anulación de venta');
 
         try {
+            $clienteId = VentaService::clienteDeVenta($ventaId);
             Db::begin();
-            $numeroNota = VentaService::anular($ventaId, (int) $this->sucursalId(), (int) $this->empresaId(), $motivo);
+            $numeroNota = VentaService::anular($ventaId, (int) $this->sucursalId(), (int) $this->empresaId(), $motivo, $clienteId);
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();
@@ -664,6 +677,7 @@ class VentaController extends BaseController
         $dias      = (int) $row['dias_credito'];
 
         return $this->json([
+            'favor'              => \App\Libraries\CobroService::favor($clienteId, (int) $this->empresaId()),
             'limite_credito'     => $limite,
             'saldo_pendiente'    => $pendiente,
             'credito_disponible' => max(0, $limite - $pendiente),
@@ -794,7 +808,7 @@ class VentaController extends BaseController
 
     private function clientesActivos(): array
     {
-        return Db::all("SELECT * FROM clientes WHERE estado = 'activo' AND empresa_id = ? ORDER BY nombre", [$this->empresaId()]);
+        return Db::all("SELECT clientes.*, " . \App\Libraries\CobroService::sqlFavor() . " AS favor FROM clientes WHERE estado = 'activo' AND empresa_id = ? ORDER BY nombre", [$this->empresaId()]);
     }
 
     private function depositosActivos(): array

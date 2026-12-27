@@ -47,8 +47,9 @@ class SaldoAnteriorController extends BaseController
     public function anular(int $saldoId)
     {
         try {
+            $clienteId = SaldoAnteriorService::clienteDeSaldo($saldoId);
             Db::begin();
-            $s = SaldoAnteriorService::anular($saldoId, (int) $this->empresaId());
+            $s = SaldoAnteriorService::anular($saldoId, (int) $this->empresaId(), $clienteId);
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();

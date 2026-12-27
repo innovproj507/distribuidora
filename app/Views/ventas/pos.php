@@ -397,6 +397,14 @@
                         </button>
                     </div>
 
+                    <!-- Saldo a favor del cliente elegido -->
+                    <div id="bloque-favor" class="mb-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800" style="display:none">
+                        <label id="fila-usar-favor" class="flex items-center gap-2 font-bold cursor-pointer">
+                            <input type="checkbox" id="chk-favor" onchange="cambiarUsoFavor(this.checked)"> <span id="lbl-usar-favor">Usar saldo a favor</span>
+                        </label>
+                        <p id="nota-favor" class="mt-1"></p>
+                    </div>
+
                     <div id="filas-pagos" class="space-y-2 mb-3">
                         <!-- filas generadas por JS -->
                     </div>
@@ -604,6 +612,42 @@
         let elementosDOM = {};
         let pagos = [{ forma_pago: 'EFECTIVO', monto: 0 }];
         let creditoCliente = null;
+        let usarFavor = false; // «Usar saldo a favor» (ventas de contado)
+
+        const centavos = n => Math.round(n * 100) / 100;
+        const favorCliente = () => creditoCliente ? Number(creditoCliente.favor) || 0 : 0;
+        const conCredito = () => pagos.some(p => p.forma_pago === 'CREDITO');
+        // Saldo a favor que se usa (con crédito no se manda: el servidor lo gasta solo)
+        function favorAUsar() {
+            return usarFavor && !conCredito() ? Math.min(favorCliente(), centavos(calcularTotal())) : 0;
+        }
+        // Lo que queda por pagar con las formas de abajo
+        function restoPagar() { return centavos(centavos(calcularTotal()) - favorAUsar()); }
+        function cubreFavor() { return favorAUsar() > 0 && restoPagar() <= 0; }
+
+        function cambiarUsoFavor(v) {
+            usarFavor = v;
+            if (pagos.length === 1) pagos[0].monto = restoPagar();
+            renderPagos();
+        }
+
+        function pintarFavor() {
+            const bloque = document.getElementById('bloque-favor');
+            const favor = favorCliente();
+            bloque.style.display = favor > 0 ? '' : 'none';
+            const cubre = cubreFavor();
+            document.getElementById('filas-pagos').style.display = cubre ? 'none' : '';
+            document.getElementById('btn-agregar-pago').style.display = cubre ? 'none' : '';
+            if (favor <= 0) return;
+            const fiado = pagos.reduce((s, p) => s + (p.forma_pago === 'CREDITO' ? p.monto : 0), 0);
+            document.getElementById('fila-usar-favor').style.display = conCredito() ? 'none' : '';
+            document.getElementById('chk-favor').checked = usarFavor;
+            document.getElementById('lbl-usar-favor').textContent = 'Usar saldo a favor ($' + favor.toFixed(2) + ')';
+            const uso = favorAUsar();
+            document.getElementById('nota-favor').textContent = conCredito()
+                ? 'Tiene $' + favor.toFixed(2) + ' a favor. Se usarán $' + Math.min(favor, fiado).toFixed(2) + ' de su saldo a favor; quedará debiendo $' + Math.max(0, fiado - favor).toFixed(2) + '.'
+                : (uso > 0 ? 'Se usan $' + uso.toFixed(2) + (cubre ? '. Cubre todo: no hace falta otra forma de pago.' : '. Falta cobrar $' + restoPagar().toFixed(2) + '.') : '');
+        }
 
         document.addEventListener('DOMContentLoaded', function () {
             elementosDOM = {
@@ -673,8 +717,14 @@
                     },
                     language: { noResults: function() { return "No se encontraron clientes"; } }
                 });
-                $('#txcliente').on('select2:select select2:unselect', function() {
+                // 'change' también llega con el cliente creado desde aquí
+                $('#txcliente').on('change', function() {
                     const id = $(this).val();
+                    // Al quitar o cambiar de cliente no se arrastra su crédito ni el «usar saldo a favor»
+                    usarFavor = false;
+                    creditoCliente = null;
+                    if (pagos.length === 1) pagos[0].monto = centavos(calcularTotal());
+                    renderPagos();
                     if (id) cargarCreditoCliente(parseInt(id));
                     else limpiarCreditoCliente();
                 });
@@ -684,7 +734,7 @@
             document.getElementById('btn-agregar-pago').addEventListener('click', function() {
                 const totalActual = calcularTotal();
                 const pagado = pagos.reduce((s, p) => s + p.monto, 0);
-                const faltante = Math.max(0, totalActual - pagado);
+                const faltante = Math.max(0, centavos(totalActual - favorAUsar() - pagado));
                 pagos.push({ forma_pago: 'EFECTIVO', monto: faltante });
                 renderPagos();
             });
@@ -760,6 +810,8 @@
             fetch('/api/clientes/' + clienteId + '/credito')
                 .then(r => r.json())
                 .then(data => {
+                    // Si mientras tanto se cambió de cliente, esta respuesta ya no vale
+                    if (String(document.getElementById('txcliente').value) !== String(clienteId)) return;
                     creditoCliente = data;
                     const panel = document.getElementById('panel-credito-cliente');
                     const badge = document.getElementById('credito-badge');
@@ -783,12 +835,17 @@
                         pagos = pagos.map(p => p.forma_pago === 'CREDITO' ? { ...p, forma_pago: 'EFECTIVO' } : p);
                         renderPagos();
                     }
+                    if (Number(data.favor) > 0) {
+                        badge.innerHTML += '<span class="block font-bold text-emerald-700"><i class="fas fa-piggy-bank mr-1"></i>Tiene $' + Number(data.favor).toFixed(2) + ' a favor</span>';
+                    }
+                    renderPagos();
                 })
                 .catch(() => limpiarCreditoCliente());
         }
 
         function limpiarCreditoCliente() {
             creditoCliente = null;
+            usarFavor = false;
             document.getElementById('panel-credito-cliente').style.display = 'none';
             pagos = pagos.map(p => p.forma_pago === 'CREDITO' ? { ...p, forma_pago: 'EFECTIVO' } : p);
             renderPagos();
@@ -842,8 +899,10 @@
         }
 
         function actualizarResumenPagos() {
-            const total  = calcularTotal();
-            const pagado = pagos.reduce(function(s, p) { return s + p.monto; }, 0);
+            pintarFavor();
+            // Con saldo a favor, el vuelto y el faltante se calculan sobre el resto
+            const total  = restoPagar();
+            const pagado = cubreFavor() ? 0 : pagos.reduce(function(s, p) { return s + p.monto; }, 0);
             const vuelto = pagado - total;
 
             document.getElementById('lbl-pagado').textContent = '$' + pagado.toFixed(2);
@@ -1328,7 +1387,7 @@
 
             // Sincronizar primer pago si solo hay uno (auto-fill)
             if (pagos.length === 1) {
-                pagos[0].monto = Math.round(total * 100) / 100;
+                pagos[0].monto = restoPagar();
             }
             renderPagos();
         }
@@ -1338,6 +1397,7 @@
             if (await Dialogo.confirmar('¿Desea limpiar el carrito actual?')) {
                 carrito = [];
                 pagos = [{ forma_pago: 'EFECTIVO', monto: 0 }];
+                usarFavor = false;
                 actualizarTabla();
                 elementosDOM.txreferencia.value = '';
                 volverAlCarrito();
@@ -1349,24 +1409,31 @@
         async function procesarDocumento(tipoDoc = 'venta') {
             if (carrito.length === 0) return toast('No hay productos para procesar', 'info');
 
+            // El saldo a favor solo cuenta al cobrar (en una cotización no va)
+            const favorUso = tipoDoc === 'venta' ? favorAUsar() : 0;
+            const todoFavor = favorUso > 0 && restoPagar() <= 0;
             if (tipoDoc === 'venta') {
-                const total  = calcularTotal();
-                const pagado = pagos.reduce(function(s, p) { return s + p.monto; }, 0);
+                const total  = restoPagar();
+                const pagado = todoFavor ? 0 : pagos.reduce(function(s, p) { return s + p.monto; }, 0);
                 if (pagado < total - 0.005) {
                     toast('El monto pagado es menor al total de la venta', 'error');
                     return;
                 }
-                if (pagos.some(p => p.forma_pago === 'TARJETA' && p.monto > 0 && !p.autorizacion)) {
+                if (!todoFavor && pagos.some(p => p.forma_pago === 'TARJETA' && p.monto > 0 && !p.autorizacion)) {
                     toast('Escribe el nº de autorización del voucher de la tarjeta', 'error');
                     return;
                 }
             }
+            const lineas = pagos.map(p => ({ forma_pago: p.forma_pago, monto: p.monto, referencia: p.forma_pago === 'TARJETA' && p.autorizacion ? 'Aut. ' + p.autorizacion : null }));
+            const enviar = favorUso > 0
+                ? [{ forma_pago: 'SALDO_FAVOR', monto: favorUso }].concat(todoFavor ? [] : lineas.filter(p => p.monto > 0))
+                : lineas;
 
             const payload = {
                 tipo: tipoDoc,
                 cliente_id: elementosDOM.txcliente.value || null,
-                pagos: pagos.map(p => ({ forma_pago: p.forma_pago, monto: p.monto, referencia: p.forma_pago === 'TARJETA' && p.autorizacion ? 'Aut. ' + p.autorizacion : null })),
-                forma_pago: pagos[0].forma_pago,  // backward compat
+                pagos: enviar,
+                forma_pago: enviar[0].forma_pago,  // backward compat
                 notas: elementosDOM.txreferencia.value,
                 aplicar_itbms: true,
                 // Solo al cobrar: así la cotización queda convertida y no se puede cobrar dos veces

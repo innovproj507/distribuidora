@@ -94,9 +94,9 @@ $bc = match($venta['estado']) {
                 <label class="text-sm font-semibold text-gray-600 w-36 shrink-0">Forma de Pago</label>
                 <?php if (!empty($pagos_venta)): ?>
                     <div class="flex flex-col gap-1">
-                        <?php foreach ($pagos_venta as $pg): ?>
-                            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-sky-500 text-white">
-                                <?= esc(strtoupper($pg['forma_pago'])) ?>
+                        <?php foreach ($pagos_venta as $pg): $esFavor = $pg['forma_pago'] === 'SALDO_FAVOR'; ?>
+                            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full <?= $esFavor ? 'bg-emerald-600' : 'bg-sky-500' ?> text-white">
+                                <?= $esFavor ? 'Pagado con saldo a favor' : esc(strtoupper($pg['forma_pago'])) ?>
                                 <span>$<?= number_format((float)$pg['monto'], 2) ?></span>
                             </span>
                             <?php if (!empty($pg['referencia'])): ?><span class="text-xs text-gray-500">Ref: <span class="font-mono"><?= esc($pg['referencia']) ?></span></span><?php endif; ?>
@@ -345,7 +345,7 @@ $bc = match($venta['estado']) {
                 <td class="px-6 py-2"><?= (float) $dv['factor'] > 1 && abs((float) $dv['cantidad'] - round((float) $dv['cantidad'])) > 0.0001 ? round((float) $dv['cantidad'] * (float) $dv['factor'], 2) . ' unid.' : round((float) $dv['cantidad'], 2) ?> × <?= esc($dv['producto']) ?>
                     <span class="block text-[11px] <?= $dv['reingresa'] ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $dv['reingresa'] ? 'Volvió al inventario' : 'Dañado: no vuelve a la venta' ?></span></td>
                 <td class="px-6 py-2 text-xs text-gray-600"><?= esc($dv['motivo']) ?> <span class="block text-gray-400"><?= esc($dv['usuario'] ?? '') ?></span></td>
-                <td class="px-6 py-2 text-xs"><?= $dv['reembolso'] === 'CREDITO' ? 'Se descontó del crédito' : ($dv['reembolso'] === 'REAPLICADO' ? 'Se descontó de su deuda' : 'Reembolso en ' . esc(strtolower($dv['reembolso']))) ?>
+                <td class="px-6 py-2 text-xs"><?= $dv['reembolso'] === 'CREDITO' ? 'Se descontó del crédito' : ($dv['reembolso'] === 'REAPLICADO' ? 'Se descontó de su deuda' : ($dv['reembolso'] === 'SALDO_FAVOR' ? 'Quedó a favor del cliente' : 'Reembolso en ' . esc(strtolower($dv['reembolso'])))) ?>
                     <?php $repartoTxt = explode(' | Dinero: ', (string) ($dv['nota_motivo'] ?? ''))[1] ?? ''; ?>
                     <?php if ($repartoTxt !== ''): ?><span class="block text-[11px] text-gray-400"><?= esc($repartoTxt) ?></span><?php endif; ?></td>
                 <td class="px-6 py-2 text-right font-semibold text-rose-600">−$<?= number_format((float) $dv['monto'], 2) ?></td>
@@ -389,7 +389,8 @@ $bc = match($venta['estado']) {
         <?php $pendienteCredito = (float) ($falta_pagar ?? 0); ?>
         <div class="mb-3" id="dv-reembolso-bloque">
             <label class="block text-sm font-medium text-gray-700 mb-1">¿Cómo se le devuelve el dinero?</label>
-            <select id="dv-reembolso" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            <select id="dv-reembolso" onchange="dvResumen()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <?php if (!empty($venta['cliente_id'])): ?><option value="SALDO_FAVOR" selected>Dejar a favor del cliente</option><?php endif; ?>
                 <option value="EFECTIVO">Efectivo (sale de tu caja)</option>
                 <option value="YAPPY">Yappy</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
@@ -428,6 +429,9 @@ $bc = match($venta['estado']) {
                 <select id="ag-unidad" onchange="agTotal()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></select>
             </div>
         </div>
+        <?php if (!$esCredito && ($favor_usado ?? 0) > 0 && ($favor_cliente ?? 0) > 0): ?>
+        <p class="mb-3 rounded-lg bg-emerald-50 text-emerald-800 text-sm p-3">Primero se usa el saldo a favor que le queda ($<?= number_format((float) $favor_cliente, 2) ?>); el resto, con la forma que elijas.</p>
+        <?php endif; ?>
         <?php if (!$esCredito): ?>
         <div class="mb-3">
             <label class="block text-sm font-medium text-gray-700 mb-1">¿Cómo paga lo agregado?</label>
@@ -555,7 +559,8 @@ $bc = match($venta['estado']) {
         document.getElementById('dv-resumen').innerHTML = 'La factura baja <b>' + f(monto) + '</b>.'
             + (aCredito > 0.004 ? '<br>Se descuentan <b>' + f(aCredito) + '</b> de lo que debe de esta factura.' : '')
             + (otras > 0.004 ? '<br>Se descuentan <b>' + f(otras) + '</b> de sus otras deudas (lo que ya abonó a esta factura pasa a ellas).' : '')
-            + (devolver > 0.004 ? '<br>Se le devuelven <b>' + f(devolver) + '</b> al cliente.' : '<br>No se le devuelve dinero.');
+            + (devolver <= 0.004 ? '<br>No se le devuelve dinero.'
+                : (document.getElementById('dv-reembolso').value === 'SALDO_FAVOR' ? '<br>Quedan <b>' + f(devolver) + '</b> a favor del cliente.' : '<br>Se le devuelven <b>' + f(devolver) + '</b> al cliente.'));
     }
     async function dvGuardar() {
         const err = document.getElementById('dv-error');

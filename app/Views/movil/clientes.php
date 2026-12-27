@@ -53,6 +53,7 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
         'ruc'        => $c['ruc'],
         'limite'     => (float) $c['limite_credito'],
         'saldo'      => $saldo,
+        'favor'      => (float) $c['favor'],
         'dias'       => (int) $c['dias_credito'],
     ];
   ?>
@@ -65,6 +66,9 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
       </div>
       <?php if ($saldo > 0): ?>
         <span class="cli-saldo font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0" style="background:var(--orange-light); color:var(--orange)"><?= '$' . number_format($saldo, 2) ?></span>
+      <?php endif; ?>
+      <?php if ((float) $c['favor'] > 0): ?>
+        <span class="cli-favor font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0" style="background:var(--green-light); color:var(--green)">A favor <?= '$' . number_format((float) $c['favor'], 2) ?></span>
       <?php endif; ?>
     </button>
   <?php endforeach; ?>
@@ -96,8 +100,12 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
   <div class="grid grid-cols-2 gap-3 mb-4">
     <div class="card !p-3"><p class="text-xs" style="color:var(--ink-soft)">Saldo pendiente</p><p class="font-mono font-semibold" id="det-saldo"></p></div>
     <div class="card !p-3"><p class="text-xs" style="color:var(--ink-soft)">Crédito disponible</p><p class="font-mono font-semibold" id="det-disponible"></p></div>
+    <div class="card !p-3 col-span-2 flex items-center justify-between" id="det-favor-bloque" style="display:none; background:var(--green-light); color:var(--green)"><p class="text-sm font-semibold">A favor</p><p class="font-mono font-semibold" id="det-favor"></p></div>
   </div>
-  <a id="det-cobrar" href="#" class="block w-full py-3 rounded-xl font-semibold text-center text-white mb-3" style="background:var(--teal); display:none">Cobrar abono</a>
+  <a id="det-cobrar" href="#" class="block w-full py-3 rounded-xl font-semibold text-center text-white mb-3" style="background:var(--teal); display:none">Registrar abono o depósito</a>
+  <?php if (\App\Libraries\Auth::can('cobros.anular')): ?>
+  <button type="button" id="det-devfavor" onclick="abrirDevolverFavor()" class="block w-full py-3 rounded-xl font-semibold text-center mb-3" style="display:none; background:var(--green-light); color:var(--green)">Devolver saldo a favor</button>
+  <?php endif; ?>
   <button type="button" id="det-whatsapp" onclick="enviarEstadoCuenta(clienteVisto)" class="block w-full py-3 rounded-xl font-semibold text-center mb-3" style="background:#25D366; color:white">💬 Enviar estado de cuenta por WhatsApp</button>
   <div class="flex gap-2 overflow-x-auto pb-2" id="chips-det">
     <button type="button" class="chip activo" data-t="historial" onclick="verPestana('historial')">Historial</button>
@@ -136,6 +144,27 @@ $totalPorCobrar = array_sum(array_map(fn ($c) => (float) $c['saldo_pendiente'], 
     <input class="field-input mt-1" style="font-family:'Inter'; display:none" id="an-otro" maxlength="255" placeholder="Escribe el motivo">
     <button type="button" id="an-boton" onclick="guardarAnulacion()" class="block w-full py-3 rounded-xl font-semibold text-center text-white mt-3" style="background:var(--red)">Anular abono</button>
   </div>
+</div>
+
+<!-- Sheet: devolver saldo a favor -->
+<div id="sheet-devfavor" class="sheet" style="transform:translateY(110%)">
+  <div class="sheet-handle"></div>
+  <div class="flex items-center justify-between mb-2">
+    <h2 class="font-head text-lg font-semibold">Devolver saldo a favor</h2>
+    <button type="button" onclick="cerrarSheet('sheet-devfavor')" class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style="background:var(--navy-light); color:var(--navy)">✕</button>
+  </div>
+  <p class="text-sm mb-3" style="color:var(--ink-soft)" id="df-info"></p>
+  <label class="field-label">Monto</label>
+  <input type="number" inputmode="decimal" step="0.01" min="0.01" id="df-monto" class="field-input mb-3 text-lg">
+  <label class="field-label">¿Cómo se le devuelve?</label>
+  <select id="df-forma" class="field-input mb-3" style="font-family:'Inter'">
+    <option value="EFECTIVO">Efectivo (sale de tu caja)</option>
+    <option value="YAPPY">Yappy</option>
+    <option value="TRANSFERENCIA">Transferencia</option>
+  </select>
+  <label class="field-label">Motivo</label>
+  <input type="text" id="df-motivo" maxlength="255" class="field-input mb-4" style="font-family:'Inter'" placeholder="Ej: el cliente lo pidió">
+  <button type="button" id="df-boton" onclick="guardarDevolverFavor()" class="btn-primario" style="background:var(--teal)">Devolver</button>
 </div>
 <?php endif; ?>
 
@@ -200,17 +229,55 @@ async function enviarEstadoCuenta(id) {
 
 // Saldos que cambiaron en esta pantalla (la tarjeta de la lista trae el que había al cargar)
 const saldosNuevos = {};
-let limiteVisto = 0;
+let limiteVisto = 0, favorVisto = 0;
 
-function ponerSaldoFicha(saldo) {
+function ponerSaldoFicha(saldo, favor) {
+  favorVisto = Number(favor) || 0;
   document.getElementById('det-saldo').textContent = dinero(saldo);
   document.getElementById('det-disponible').textContent = limiteVisto > 0 ? dinero(Math.max(0, limiteVisto - saldo)) : 'Sin crédito';
+  document.getElementById('det-favor').textContent = dinero(favorVisto);
+  document.getElementById('det-favor-bloque').style.display = favorVisto > 0 ? 'flex' : 'none';
+  const dev = document.getElementById('det-devfavor');
+  if (dev) dev.style.display = favorVisto > 0 ? 'block' : 'none';
 }
+
+// Ficha y tarjeta de la lista con los montos que acaba de mandar el servidor
+function ponerSaldos(id, saldo, favor) {
+  saldosNuevos[id] = { saldo: saldo, favor: favor };
+  const tarjeta = document.querySelector('.cliente-card[data-id="' + Number(id) + '"]');
+  if (tarjeta) {
+    tarjeta.dataset.saldo = saldo;
+    tarjeta.dataset.excedido = saldo > Number(tarjeta.dataset.limite) ? '1' : '0';
+    marcaTarjeta(tarjeta, 'cli-saldo', 'var(--orange-light)', 'var(--orange)', saldo > 0 ? dinero(saldo) : '');
+    marcaTarjeta(tarjeta, 'cli-favor', 'var(--green-light)', 'var(--green)', favor > 0 ? 'A favor ' + dinero(favor) : '');
+  }
+  if (clienteVisto === id) ponerSaldoFicha(saldo, favor);
+}
+
+function marcaTarjeta(tarjeta, clase, fondo, color, texto) {
+  let marca = tarjeta.querySelector('.' + clase);
+  if (!marca) {
+    if (!texto) return;
+    marca = document.createElement('span');
+    marca.className = clase + ' font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0';
+    marca.style.cssText = 'background:' + fondo + '; color:' + color;
+    tarjeta.appendChild(marca);
+  }
+  marca.textContent = texto;
+  marca.style.display = texto ? '' : 'none';
+}
+
+// Saldo negativo = a favor del cliente
+function textoSaldo(n) { return Number(n) < -0.004 ? 'a favor ' + dinero(Math.abs(n)) : dinero(Math.max(0, Number(n))); }
+
+const FORMAS_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial' };
+const SIN_DINERO = ['DEVOLUCION', 'SALDO INICIAL'];
+function nombreForma(f) { return FORMAS_PAGO[f] || f; }
 
 function verCliente(c) {
   clienteVisto = c.id;
   limiteVisto = c.limite;
-  if (c.id in saldosNuevos) c.saldo = saldosNuevos[c.id];
+  if (c.id in saldosNuevos) { c.saldo = saldosNuevos[c.id].saldo; c.favor = saldosNuevos[c.id].favor; }
   document.getElementById('det-nombre').textContent = c.nombre;
   document.getElementById('det-codigo').textContent = c.codigo || '—';
   const tel = document.getElementById('det-telefono');
@@ -218,7 +285,7 @@ function verCliente(c) {
   if (c.telefono) { tel.href = 'tel:' + c.telefono.replace(/[^0-9+]/g, ''); } else { tel.removeAttribute('href'); }
   document.getElementById('det-ruc').textContent = c.ruc || '—';
   document.getElementById('det-email').textContent = c.email || '—';
-  ponerSaldoFicha(c.saldo);
+  ponerSaldoFicha(c.saldo, c.favor);
   const web = document.getElementById('det-web');
   if (web) web.href = '/clientes/' + c.id;
   document.getElementById('det-cobrar').style.display = 'none';
@@ -264,9 +331,10 @@ function enlaceVenta(texto, ver, ventaId) {
 
 function pintarCuaderno(c) {
   if (!c.filas.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Sin movimientos todavía.</p>';
-  let h = '<div class="card !p-3 mb-2 flex items-center justify-between"><span class="text-xs" style="color:var(--ink-soft)">Saldo pendiente</span><span class="font-mono text-xl font-semibold" style="color:' + (c.saldo > 0 ? 'var(--orange)' : 'var(--green)') + '">' + dinero(c.saldo) + '</span></div>';
+  const aFavor = c.saldo < -0.004;
+  let h = '<div class="card !p-3 mb-2 flex items-center justify-between"><span class="text-xs" style="color:var(--ink-soft)">' + (aFavor ? 'Saldo a favor' : 'Saldo pendiente') + '</span><span class="font-mono text-xl font-semibold" style="color:' + (c.saldo > 0.004 ? 'var(--orange)' : 'var(--green)') + '">' + dinero(Math.abs(c.saldo)) + '</span></div>';
   if (Math.abs(c.diferencia) > 0.004) {
-    h += '<p class="text-xs mb-2" style="color:var(--red)">Ojo: el saldo del cliente es ' + dinero(c.saldo_cliente) + ' y el cuaderno suma ' + dinero(c.saldo) + ' (diferencia ' + dinero(c.diferencia) + ').</p>';
+    h += '<p class="text-xs mb-2" style="color:var(--red)">Ojo: el saldo del cliente es ' + textoSaldo(c.saldo_cliente) + ' y el cuaderno suma ' + textoSaldo(c.saldo) + ' (diferencia ' + dinero(Math.abs(c.diferencia)) + ').</p>';
   }
   c.filas.forEach(function (f) {
     const abono = f.abono > 0;
@@ -277,43 +345,47 @@ function pintarCuaderno(c) {
       '<p class="text-sm font-medium">' + esc(f.concepto) + ' ' + enlaceVenta(f.numero, f.ver, f.venta_id) + '</p>' +
       '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(f.fecha) + (f.tienda ? ' · ' + esc(f.tienda) : '') + '</p></div>' +
       '<div class="text-right flex-shrink-0"><p class="font-mono text-sm font-semibold" style="color:' + (abono ? 'var(--green)' : 'inherit') + '">' + (abono ? '−' + dinero(f.abono) : '+' + dinero(f.cargo)) + '</p>' +
-      '<p class="text-[11px]" style="color:var(--ink-soft)">Saldo ' + dinero(f.saldo) + '</p></div></div>' +
+      '<p class="text-[11px]" style="color:' + (f.saldo < -0.004 ? 'var(--green)' : 'var(--ink-soft)') + '">Saldo ' + textoSaldo(f.saldo) + '</p></div></div>' +
       (f.detalle ? '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(f.detalle) + '</p>' : '') + items + '</div>';
   });
-  h += '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total a pagar</span><span class="font-mono text-lg">' + dinero(c.saldo) + '</span></div>';
+  h += '<div class="card !p-3 flex items-center justify-between font-semibold"' + (aFavor ? ' style="color:var(--green)"' : '') + '><span class="text-sm">' + (aFavor ? 'A favor del cliente' : 'Total a pagar') + '</span><span class="font-mono text-lg">' + dinero(Math.abs(c.saldo)) + '</span></div>';
   return h;
 }
 
 function pintarAbonos(lista, anulados) {
   if (!lista.length && !anulados.length) return '<p class="text-xs text-center py-3" style="color:var(--ink-soft)">Este cliente no ha hecho abonos.</p>';
-  let total = 0, h = '';
+  let total = 0, cuantos = 0, h = '';
   lista.forEach(function (a) {
-    total += Number(a.monto);
+    // Devolución y saldo inicial no son dinero recibido: no suman como abonos
+    if (SIN_DINERO.indexOf(a.forma_pago) === -1) { total += Number(a.monto); cuantos++; }
     let apl = '', suma = 0;
     a.aplicado.forEach(function (x) {
       suma += Number(x.monto);
       const esSaldo = x.saldo_id && !x.venta_id;
-      apl += '<p class="text-xs">' + enlaceVenta(esSaldo ? (x.saldo_numero || 'SA') : (x.numero_factura || 'Factura'), x.ver, x.venta_id) + ' <span style="color:var(--ink-soft)">' + dinero(x.monto) + '</span></p>';
+      apl += '<p class="text-xs">' + enlaceVenta(esSaldo ? (x.saldo_numero || 'SA') : (x.numero_factura || 'Factura'), x.ver, x.venta_id) + ' <span style="color:var(--ink-soft)">' + dinero(x.monto) + (Number(x.de_favor) ? ' (con saldo a favor)' : '') + '</span></p>';
     });
-    const resto = Math.round((Number(a.monto) - suma) * 100) / 100;
+    const aFavor = Number(a.a_favor) || 0, favorDevuelto = Number(a.favor_devuelto) || 0;
+    if (aFavor > 0.004) apl += '<p class="text-xs font-semibold" style="color:var(--green)">Queda a favor ' + dinero(aFavor) + '</p>';
+    if (favorDevuelto > 0.004) apl += '<p class="text-xs font-semibold" style="color:var(--orange)">Saldo a favor devuelto ' + dinero(favorDevuelto) + '</p>';
+    const resto = Math.round((Number(a.monto) - suma - aFavor - favorDevuelto) * 100) / 100;
     if (resto > 0.004) apl += '<p class="text-xs font-semibold" style="color:var(--orange)">Devuelto al cliente ' + dinero(resto) + '</p>';
     const foto = a.foto ? ' <a href="/m/api/cobro/' + Number(a.cobro_id) + '/comprobante?v=' + encodeURIComponent(a.foto) + '" target="_blank" rel="noopener">📎</a>' : '';
     h += '<div class="card !p-3">' +
       '<div class="flex items-start justify-between gap-2"><div><p class="text-sm font-medium">' + esc(a.numero) + foto + '</p>' +
-      '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(a.fecha) + ' · ' + esc(a.forma_pago) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
+      '<p class="text-xs" style="color:var(--ink-soft)">' + fechaCorta(a.fecha) + ' · ' + esc(nombreForma(a.forma_pago)) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
       '<p class="font-mono text-sm font-semibold" style="color:var(--green)">' + dinero(a.monto) + '</p></div>' +
       (apl ? '<div class="mt-1">' + apl + '</div>' : '') +
       '<p class="text-[11px] mt-1" style="color:var(--ink-soft)">' + esc(a.tienda || '') + (a.registro ? ' · ' + esc(a.registro) : '') + '</p>' +
       (a.anular ? '<button type="button" class="block ml-auto text-xs font-semibold mt-1 px-2 py-1" style="color:var(--red)" onclick="abrirAnular(' + Number(a.cobro_id) + ')">Anular</button>' : '') +
       '</div>';
   });
-  if (lista.length) h += '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total abonado (' + lista.length + ')</span><span class="font-mono" style="color:var(--green)">' + dinero(total) + '</span></div>';
+  if (cuantos) h += '<div class="card !p-3 flex items-center justify-between font-semibold"><span class="text-sm">Total abonado (' + cuantos + ')</span><span class="font-mono" style="color:var(--green)">' + dinero(total) + '</span></div>';
   // Anulados: solo constancia, no suman ni cuentan
   if (anulados.length) h += '<p class="text-[11px] uppercase font-bold mt-2" style="color:var(--ink-soft)">Abonos anulados</p>';
   anulados.forEach(function (a) {
     h += '<div class="card !p-3 opacity-60" style="color:var(--ink-soft)">' +
       '<div class="flex items-start justify-between gap-2" style="text-decoration:line-through"><div><p class="text-sm font-medium">' + esc(a.numero) + '</p>' +
-      '<p class="text-xs">' + fechaCorta(a.fecha) + ' · ' + esc(a.forma_pago) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
+      '<p class="text-xs">' + fechaCorta(a.fecha) + ' · ' + esc(nombreForma(a.forma_pago)) + (a.referencia ? ' · ' + esc(a.referencia) : '') + '</p></div>' +
       '<p class="font-mono text-sm font-semibold">' + dinero(a.monto) + '</p></div>' +
       '<p class="text-[11px] mt-1">Anulado ' + fechaCorta(a.anulado_en) + ' por ' + esc(a.anulo || '—') + ': ' + esc(a.motivo) + '</p></div>';
   });
@@ -329,16 +401,19 @@ function abrirAnular(cobroId) {
   const $ = function (id) { return document.getElementById(id); };
   $('an-numero').textContent = a.numero;
   $('an-monto').textContent = dinero(a.monto);
-  $('an-forma').textContent = a.forma;
-  $('an-aplicado').innerHTML = a.aplicado.map(function (x) { return '<p>' + esc(x.numero) + ' — ' + dinero(x.monto) + '</p>'; }).join('');
-  $('an-efecto').textContent = a.parcial ? '' : 'El cliente volverá a deber ' + dinero(a.monto) + '.';
-  $('an-efectivo').style.display = a.forma === 'EFECTIVO' && !a.parcial ? 'block' : 'none';
-  $('an-parcial').style.display = a.parcial ? 'block' : 'none';
+  $('an-forma').textContent = nombreForma(a.forma);
+  const favor = Number(a.a_favor) || 0, debe = Number(a.deuda) || 0, no = !!a.motivo;
+  $('an-aplicado').innerHTML = a.aplicado.map(function (x) { return '<p>' + esc(x.numero) + ' — ' + dinero(x.monto) + (x.de_favor ? ' (con saldo a favor)' : '') + '</p>'; }).join('')
+    + (favor > 0 ? '<p>Saldo a favor — ' + dinero(favor) + '</p>' : '');
+  $('an-efecto').textContent = no ? '' : [debe > 0 ? 'El cliente volverá a deber ' + dinero(debe) + '.' : '', favor > 0 ? 'Se quitan ' + dinero(favor) + ' de su saldo a favor.' : ''].join(' ').trim();
+  $('an-efectivo').style.display = a.forma === 'EFECTIVO' && !no ? 'block' : 'none';
+  $('an-parcial').textContent = no ? 'No se puede anular: ' + a.motivo : '';
+  $('an-parcial').style.display = no ? 'block' : 'none';
   document.querySelectorAll('input[name="an-motivo"]').forEach(function (r) { r.checked = false; });
   $('an-otro').value = '';
   motivoAnular();
-  $('an-boton').disabled = a.parcial;
-  $('an-boton').style.opacity = a.parcial ? .4 : 1;
+  $('an-boton').disabled = no;
+  $('an-boton').style.opacity = no ? .4 : 1;
   $('an-boton').textContent = 'Anular abono';
   abrirSheet('sheet-anular');
 }
@@ -364,7 +439,7 @@ async function guardarAnulacion() {
     const r = await api('/m/api/cobro/' + Number(abonoPorAnular.id) + '/anular', { method: 'POST', body: { motivo: motivo, motivo_otro: otro } });
     toast(r.mensaje);
     cerrarSheet('sheet-anular');
-    actualizarSaldo(cliente, Number(r.saldo));
+    actualizarSaldo(cliente);
   } catch (e) {
     toast(e.message, 'error');
     boton.disabled = false;
@@ -373,29 +448,44 @@ async function guardarAnulacion() {
   anulando = false;
 }
 
-// Tras anular: ficha (saldo, historial, abonos) y la tarjeta de la lista
-function actualizarSaldo(id, saldo) {
-  saldosNuevos[id] = saldo;
-  const tarjeta = document.querySelector('.cliente-card[data-id="' + Number(id) + '"]');
-  if (tarjeta) {
-    tarjeta.dataset.saldo = saldo;
-    tarjeta.dataset.excedido = saldo > Number(tarjeta.dataset.limite) ? '1' : '0';
-    let marca = tarjeta.querySelector('.cli-saldo');
-    if (!marca) {
-      marca = document.createElement('span');
-      marca.className = 'cli-saldo font-mono text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0';
-      marca.style.cssText = 'background:var(--orange-light); color:var(--orange)';
-      tarjeta.appendChild(marca);
-    }
-    marca.textContent = dinero(saldo);
-    marca.style.display = saldo > 0 ? '' : 'none';
-  }
-  if (clienteVisto !== id) return;
-  ponerSaldoFicha(saldo);
+// Tras anular o devolver: ficha (saldo, favor, historial, abonos) y la tarjeta de la lista
+function actualizarSaldo(id) {
   cuadernoDatos = null;
-  cargarHistorial(id);
-  cargarCuaderno(id, 'abonos');
+  cargarHistorial(id); // trae saldo y favor al día
+  if (clienteVisto === id) cargarCuaderno(id, 'abonos');
 }
+
+<?php if (\App\Libraries\Auth::can('cobros.anular')): ?>
+// Devolver saldo a favor (todo o parte)
+function abrirDevolverFavor() {
+  document.getElementById('df-info').textContent = document.getElementById('det-nombre').textContent + ' tiene ' + dinero(favorVisto) + ' a favor.';
+  document.getElementById('df-monto').value = favorVisto.toFixed(2);
+  document.getElementById('df-forma').value = 'EFECTIVO';
+  document.getElementById('df-motivo').value = '';
+  abrirSheet('sheet-devfavor');
+}
+
+let devolviendo = false;
+async function guardarDevolverFavor() {
+  if (devolviendo) return;
+  const monto = Math.round((parseFloat(document.getElementById('df-monto').value) || 0) * 100) / 100;
+  const motivo = document.getElementById('df-motivo').value.trim();
+  if (monto <= 0 || monto > favorVisto + 0.004) { toast('Escribe un monto entre 0 y ' + dinero(favorVisto) + '.', 'error'); return; }
+  if (motivo.length < 3) { toast('Escribe el motivo.', 'error'); return; }
+  const boton = document.getElementById('df-boton');
+  const cliente = clienteVisto;
+  devolviendo = true;
+  boton.disabled = true;
+  try {
+    const r = await api('/m/api/cliente/' + cliente + '/devolver-favor', { method: 'POST', body: { monto: monto, forma_pago: document.getElementById('df-forma').value, motivo: motivo } });
+    toast(r.mensaje);
+    cerrarSheet('sheet-devfavor');
+    actualizarSaldo(cliente);
+  } catch (e) { toast(e.message, 'error'); }
+  boton.disabled = false;
+  devolviendo = false;
+}
+<?php endif; ?>
 
 function fechaCorta(f) {
   const p = String(f || '').substr(0, 10).split('-');
@@ -406,9 +496,10 @@ async function cargarHistorial(id) {
   const caja = document.getElementById('det-historial');
   try {
     const d = await api('/m/api/cliente/' + id + '/historial');
-    document.getElementById('det-saldo').textContent = dinero(d.saldo);
+    ponerSaldos(id, Number(d.saldo), Number(d.favor) || 0);
+    if (clienteVisto !== id) return; // mientras cargaba se abrió otro cliente
     const cobrar = document.getElementById('det-cobrar');
-    if (d.puedeCobrar && d.saldo > 0) {
+    if (d.puedeCobrar) {
       cobrar.href = '/m/cobrar?cliente=' + id;
       cobrar.style.display = 'block';
     }
@@ -427,8 +518,8 @@ function filaHistorial(m) {
   let icono, titulo, detalle, monto, estado = '', anulada = m.estado === 'anulada';
   if (m.tipo === 'abono') {
     icono = '💵';
-    titulo = 'Abono ' + m.numero;
-    detalle = m.forma + (m.aplicado ? ' · a ' + m.aplicado : '') + (m.referencia ? ' · ' + m.referencia : '');
+    titulo = (SIN_DINERO.indexOf(m.forma) === -1 ? 'Abono ' : nombreForma(m.forma) + ' ') + m.numero;
+    detalle = nombreForma(m.forma) + (m.aplicado ? ' · a ' + m.aplicado : '') + (Number(m.a_favor) > 0 ? ' · a favor ' + dinero(m.a_favor) : '') + (m.referencia ? ' · ' + m.referencia : '');
     monto = '<span style="color:var(--green)">−' + dinero(m.monto) + '</span>';
   } else if (m.tipo === 'saldo') {
     icono = '📒';

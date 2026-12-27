@@ -20,6 +20,7 @@ class LimpiezaController extends BaseController
         'lote_movimientos', 'lotes',
         'inventario_movimientos', 'conteo_detalle', 'inventario_conteos',
         'alertas_inventario', 'ordenes_compra_sugeridas', 'audit_log',
+        'favor_devoluciones', 'cobros_ventas', 'cobros', 'cobros_anulados',
         'ventas_pagos', 'notas_credito', 'ventas_detalle', 'ventas',
         'cotizaciones_detalle', 'cotizaciones',
         'compras_detalle', 'compras', 'proveedor_evaluaciones',

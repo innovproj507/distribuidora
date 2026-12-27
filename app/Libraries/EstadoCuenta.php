@@ -11,7 +11,7 @@ namespace App\Libraries;
  */
 final class EstadoCuenta
 {
-    /** @return array{texto: string, telefono: string, url: string, saldo: float} */
+    /** @return array{texto: string, telefono: string, url: string, saldo: float, favor: float} */
     public static function whatsapp(int $clienteId, int $empresaId, int $sucursalId): array
     {
         $c = Db::row("SELECT cliente_id, codigo, nombre, telefono, saldo_pendiente, limite_credito FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$clienteId, $empresaId]);
@@ -22,10 +22,10 @@ final class EstadoCuenta
         $pagos    = Db::all("SELECT numero, fecha, forma_pago, monto FROM cobros WHERE cliente_id = ? AND empresa_id = ? ORDER BY fecha DESC, cobro_id DESC LIMIT 3", [$clienteId, $empresaId]);
         $total    = round(array_sum(array_map(fn ($p) => (float) $p['pendiente'], $pend)), 2);
         $limite   = (float) $c['limite_credito'];
+        $favor    = CobroService::favor($clienteId, $empresaId);
 
         $dinero = fn (float $n): string => '$' . number_format($n, 2);
         $fecha  = fn (?string $f): string => $f ? date('d/m/Y', strtotime($f)) : '';
-        $formas = ['EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CHEQUE' => 'Cheque'];
         $linea  = '━━━━━━━━━━━━━━━━';
 
         $l   = [];
@@ -53,7 +53,7 @@ final class EstadoCuenta
         if ($pagos) {
             $l[] = '*Últimos pagos recibidos*';
             foreach ($pagos as $p) {
-                $l[] = '• ' . $fecha($p['fecha']) . ' · ' . $p['numero'] . ' · ' . ($formas[$p['forma_pago']] ?? $p['forma_pago']) . ' · ' . $dinero((float) $p['monto']);
+                $l[] = '• ' . $fecha($p['fecha']) . ' · ' . $p['numero'] . ' · ' . CobroService::etiqueta((string) $p['forma_pago']) . ' · ' . $dinero((float) $p['monto']);
             }
             $l[] = '';
         }
@@ -68,6 +68,9 @@ final class EstadoCuenta
             $l[] = 'Puede realizar su abono en nuestra tienda en efectivo, por Yappy o transferencia. Si ya realizó el pago, por favor envíenos el comprobante y disculpe la molestia.';
         } else {
             $l[] = '*Su cuenta está al día.* No tiene saldo pendiente.';
+        }
+        if ($favor > 0.004) {
+            $l[] = '*SALDO A FAVOR: ' . $dinero($favor) . '*';
         }
         $l[] = '';
         // Enlace al estado de cuenta completo (todas las facturas y todos los abonos)
@@ -85,15 +88,17 @@ final class EstadoCuenta
             // Sin teléfono válido WhatsApp abre para elegir el contacto
             'url'      => 'https://wa.me/' . $telefono . '?text=' . rawurlencode($texto),
             'saldo'    => $total,
+            'favor'    => $favor,
         ];
     }
 
     /**
      * El cuaderno del cliente (pestaña "Estado de cuenta" de la web): cargos (saldos anteriores y la
      * parte a crédito de cada factura, ya neta de devoluciones) y abonos (cada cobro completo), del más
-     * antiguo al más nuevo y con saldo corrido. Consolidado entre tiendas y sin costos.
+     * antiguo al más nuevo y con saldo corrido. Consolidado entre tiendas y sin costos. Un saldo corrido
+     * negativo es saldo a favor del cliente; saldo_cliente = lo que debe − lo que tiene a favor.
      *
-     * @return array{filas: array, cargos: float, abonos: float, saldo: float, saldo_cliente: float, diferencia: float}
+     * @return array{filas: array, cargos: float, abonos: float, saldo: float, saldo_cliente: float, diferencia: float, favor: float}
      */
     public static function cuaderno(int $clienteId, int $empresaId): array
     {
@@ -164,25 +169,38 @@ final class EstadoCuenta
              WHERE v.cliente_id = ? AND v.empresa_id = ? AND dv.reembolso IN ('EFECTIVO', 'YAPPY', 'TRANSFERENCIA')",
             [$clienteId, $empresaId]
         );
-        $formas = ['EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CHEQUE' => 'Cheque'];
         foreach (Db::all(
-            "SELECT c.numero, c.fecha, c.monto, c.forma_pago, b.nombre AS tienda,
+            "SELECT c.numero, c.fecha, c.monto, c.forma_pago, c.a_favor, c.favor_devuelto, b.nombre AS tienda,
                     COALESCE((SELECT SUM(monto) FROM cobros_ventas WHERE cobro_id = c.cobro_id), 0) AS aplicado
              FROM cobros c LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
              WHERE c.cliente_id = ? AND c.empresa_id = ?",
             [$clienteId, $empresaId]
         ) as $c) {
             $filas[] = $fila([
-                'orden' => 1, 'fecha' => (string) $c['fecha'], 'concepto' => 'Abono ' . ($formas[$c['forma_pago']] ?? $c['forma_pago']),
+                'orden' => 1, 'fecha' => (string) $c['fecha'],
+                'concepto' => (in_array($c['forma_pago'], CobroService::SIN_DINERO, true) ? '' : 'Abono ') . CobroService::etiqueta((string) $c['forma_pago']),
                 'numero' => (string) $c['numero'], 'tienda' => $c['tienda'], 'abono' => (float) $c['monto'],
             ]);
-            $devuelto = round((float) $c['monto'] - (float) $c['aplicado'], 2);
+            // Ni aplicado, ni a favor, ni devuelto como saldo a favor: se devolvió por un producto
+            $devuelto = round((float) $c['monto'] - (float) $c['aplicado'] - (float) $c['a_favor'] - (float) $c['favor_devuelto'], 2);
             if ($devuelto > 0.004) {
                 $filas[] = $fila([
                     'orden' => 2, 'fecha' => max((string) $c['fecha'], $fechaDevuelto), 'concepto' => 'Dinero devuelto al cliente',
                     'numero' => (string) $c['numero'], 'detalle' => 'por una devolución de producto ya abonado', 'tienda' => $c['tienda'], 'cargo' => $devuelto,
                 ]);
             }
+        }
+
+        foreach (Db::all(
+            "SELECT f.fecha, f.monto, f.forma_pago, f.motivo, b.nombre AS tienda FROM favor_devoluciones f
+             LEFT JOIN branches b ON b.sucursal_id = f.sucursal_id
+             WHERE f.cliente_id = ? AND f.empresa_id = ?",
+            [$clienteId, $empresaId]
+        ) as $d) {
+            $filas[] = $fila([
+                'orden' => 2, 'fecha' => (string) $d['fecha'], 'concepto' => 'Saldo a favor devuelto', 'tienda' => $d['tienda'],
+                'detalle' => CobroService::etiqueta((string) $d['forma_pago']) . ' · ' . $d['motivo'], 'cargo' => (float) $d['monto'],
+            ]);
         }
 
         usort($filas, fn ($a, $b) => [$a['fecha'], $a['orden'], $a['numero']] <=> [$b['fecha'], $b['orden'], $b['numero']]);
@@ -194,7 +212,10 @@ final class EstadoCuenta
         unset($f);
 
         $cliente = (float) Db::value("SELECT saldo_pendiente FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$clienteId, $empresaId]);
+        $favor    = CobroService::favor($clienteId, $empresaId);
+        $cliente  = round($cliente - $favor, 2);
         return [
+            'favor'         => $favor,
             'filas'         => $filas,
             'cargos'        => round(array_sum(array_column($filas, 'cargo')), 2),
             'abonos'        => round(array_sum(array_column($filas, 'abono')), 2),
@@ -208,7 +229,7 @@ final class EstadoCuenta
     public static function abonos(int $clienteId, int $empresa): array
     {
         $abonos  = Db::all(
-            "SELECT c.cobro_id, c.numero, c.monto, c.forma_pago, c.referencia, c.comprobante, c.notas, c.sucursal_id, c.fecha,
+            "SELECT c.cobro_id, c.numero, c.monto, c.a_favor, c.favor_devuelto, c.forma_pago, c.referencia, c.comprobante, c.notas, c.sucursal_id, c.fecha,
                     b.nombre AS tienda, u.username AS registro
              FROM cobros c
              LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
@@ -222,7 +243,7 @@ final class EstadoCuenta
         }
         $ids = array_map('intval', array_column($abonos, 'cobro_id'));
         $aplic = Db::all(
-            "SELECT cv.cobro_id, cv.venta_id, cv.saldo_id, cv.monto, v.numero_factura, v.sucursal_id AS venta_sucursal, s.numero AS saldo_numero
+            "SELECT cv.cobro_id, cv.venta_id, cv.saldo_id, cv.monto, cv.de_favor, v.numero_factura, v.sucursal_id AS venta_sucursal, s.numero AS saldo_numero
              FROM cobros_ventas cv
              LEFT JOIN ventas v ON v.venta_id = cv.venta_id
              LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
@@ -262,13 +283,25 @@ final class EstadoCuenta
     {
         $aplicado = [];
         $suma     = 0.0;
+        $usadoEn  = [];
         foreach ($ab['aplicado'] as $a) {
             $suma      += (float) $a['monto'];
-            $aplicado[] = [
-                'numero' => $a['venta_id'] ? ($a['numero_factura'] ?? 'Factura') : ($a['saldo_numero'] ?? 'Saldo anterior'),
-                'monto'  => (float) $a['monto'],
-            ];
+            $numero     = $a['venta_id'] ? ($a['numero_factura'] ?? 'Factura') : ($a['saldo_numero'] ?? 'Saldo anterior');
+            $deFavor    = !empty($a['de_favor']);
+            $aplicado[] = ['numero' => $numero, 'monto' => (float) $a['monto'], 'de_favor' => $deFavor];
+            if ($deFavor) $usadoEn[$numero] = true;
         }
+        $aFavor   = round((float) ($ab['a_favor'] ?? 0), 2);
+        $devuelto = round((float) ($ab['favor_devuelto'] ?? 0), 2);
+        $parcial  = $suma + $aFavor + $devuelto < (float) $ab['monto'] - 0.004;
+        // Las mismas reglas de CobroService::anular(), en el mismo orden
+        $motivo = match (true) {
+            $ab['forma_pago'] === 'DEVOLUCION' => 'Es el saldo a favor que dejó una devolución de producto.',
+            $devuelto > 0.004 => 'Ya se le devolvió $' . number_format($devuelto, 2) . ' de ese saldo a favor al cliente.',
+            $usadoEn !== [] => 'Parte de este depósito ya se usó en ' . implode(', ', array_keys($usadoEn)) . '.',
+            $parcial => 'Parte de este abono ya se le devolvió al cliente por una devolución de producto.',
+            default => null,
+        };
         return [
             'id'       => (int) $ab['cobro_id'],
             'numero'   => (string) $ab['numero'],
@@ -276,7 +309,11 @@ final class EstadoCuenta
             'forma'    => (string) $ab['forma_pago'],
             'aplicado' => $aplicado,
             // Parte ya devuelta al cliente por una devolución: no se puede anular
-            'parcial'  => $suma < (float) $ab['monto'] - 0.004,
+            'parcial'     => $parcial,
+            'usado_favor' => $usadoEn !== [],
+            'a_favor'     => $aFavor,
+            'deuda'       => round($suma, 2),   // lo que el cliente volvería a deber
+            'motivo'      => $motivo,           // por qué no se puede anular (null = se puede)
         ];
     }
 
@@ -333,10 +370,11 @@ final class EstadoCuenta
         return [
             'empresa'  => Db::row("SELECT nombre_comercial, razon_social, ruc, dv FROM companies WHERE empresa_id = ?", [$empresaId]) ?? [],
             'cliente'  => $c,
+            'favor'    => CobroService::favor($clienteId, $empresaId),
             'pend'     => $pend,
             'total'    => round(array_sum(array_map(fn ($p) => (float) $p['pendiente'], $pend)), 2),
             'pagos'    => Db::all(
-                "SELECT c.numero, c.fecha, c.forma_pago, c.monto,
+                "SELECT c.numero, c.fecha, c.forma_pago, c.monto, c.a_favor,
                         (SELECT GROUP_CONCAT(COALESCE(v.numero_factura, s.numero) SEPARATOR ', ')
                          FROM cobros_ventas cv LEFT JOIN ventas v ON v.venta_id = cv.venta_id LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
                          WHERE cv.cobro_id = c.cobro_id) AS aplicado

@@ -185,24 +185,35 @@ class DashboardController extends BaseController
              WHERE {$rango} AND v.estado != 'anulada'", $p
         );
 
-        // Formas de pago: los pagos registrados de cada venta (ajustados al total, sin el vuelto); si no tiene, su forma de pago general
+        // Formas de pago: los pagos registrados de cada venta (ajustados al total, sin el vuelto); si no tiene, su forma de pago general.
+        // La parte de una línea CREDITO cubierta con saldo a favor se muestra aparte (SALDO_FAVOR); CREDITO es solo lo fiado.
+        $favor = "LEFT JOIN (SELECT venta_id, SUM(monto) AS favor FROM cobros_ventas WHERE de_favor = 1 GROUP BY venta_id) f
+                    ON f.venta_id = vp.venta_id AND vp.forma_pago = 'CREDITO'";
+        $pagado = "(SELECT vp2.venta_id, vp2.forma_pago, SUM(vp2.monto) AS monto, v.total,
+                           (SELECT SUM(p2.monto) FROM ventas_pagos p2 WHERE p2.venta_id = vp2.venta_id) AS suma
+                    FROM ventas_pagos vp2 JOIN ventas v ON v.venta_id = vp2.venta_id
+                    WHERE {$rango} AND v.estado != 'anulada'
+                    GROUP BY vp2.venta_id, vp2.forma_pago, v.total) vp";
         $formas = Db::all(
             "SELECT fp AS forma, COUNT(DISTINCT vid) AS ventas, SUM(m) AS monto FROM (
                 SELECT vp.venta_id AS vid, CONVERT(vp.forma_pago USING utf8mb4) COLLATE utf8mb4_unicode_ci AS fp,
-                       vp.monto * v.total / NULLIF((SELECT SUM(p2.monto) FROM ventas_pagos p2 WHERE p2.venta_id = v.venta_id), 0) AS m
-                FROM ventas_pagos vp JOIN ventas v ON v.venta_id = vp.venta_id
-                WHERE {$rango} AND v.estado != 'anulada'
+                       (vp.monto - LEAST(COALESCE(f.favor, 0), vp.monto)) * vp.total / NULLIF(vp.suma, 0) AS m
+                FROM {$pagado} {$favor}
+                UNION ALL
+                SELECT vp.venta_id, CONVERT('SALDO_FAVOR' USING utf8mb4) COLLATE utf8mb4_unicode_ci,
+                       LEAST(f.favor, vp.monto) * vp.total / NULLIF(vp.suma, 0)
+                FROM {$pagado} {$favor} WHERE f.favor > 0
                 UNION ALL
                 SELECT v.venta_id, CONVERT(v.forma_pago USING utf8mb4) COLLATE utf8mb4_unicode_ci, v.total FROM ventas v
                 WHERE {$rango} AND v.estado != 'anulada'
                   AND NOT EXISTS (SELECT 1 FROM ventas_pagos vp WHERE vp.venta_id = v.venta_id)
-             ) x GROUP BY fp ORDER BY monto DESC", array_merge($p, $p)
+             ) x WHERE m > 0.004 GROUP BY fp ORDER BY monto DESC", array_merge($p, $p, $p)
         );
 
         // Abonos recibidos en el período (de cualquier venta a crédito)
         $cobros = Db::all(
             "SELECT c.forma_pago AS forma, COUNT(*) AS cantidad, SUM(c.monto) AS monto
-             FROM cobros c WHERE c.fecha >= ? AND c.fecha < ? AND c.sucursal_id = ?
+             FROM cobros c WHERE c.fecha >= ? AND c.fecha < ? AND c.sucursal_id = ? AND " . \App\Libraries\CobroService::sqlConDinero('c.forma_pago') . "
              GROUP BY c.forma_pago ORDER BY monto DESC", $p
         );
 

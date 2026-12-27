@@ -380,11 +380,14 @@ class MovilApiController extends BaseController
 
         // Devolver un producto / agregar uno que se quedó fuera (mismas reglas que el detalle web)
         $puedeAnular = $v['estado'] !== 'anulada' && Auth::can('ventas.anular');
-        $abonos      = (int) Db::value("SELECT COUNT(*) FROM cobros_ventas WHERE venta_id = ?", [$id]);
+        // Lo pagado con saldo a favor no cuenta como abono (no impide agregar productos)
+        $abonos      = (int) Db::value("SELECT COUNT(*) FROM cobros_ventas WHERE venta_id = ? AND de_favor = 0", [$id]);
         $clienteId   = (int) (Db::value("SELECT cliente_id FROM ventas WHERE venta_id = ?", [$id]) ?? 0);
         $v['puede_devolver'] = $puedeAnular;
         // Cuánto de una devolución baja deuda y cuánto se le devuelve (ver VentaService::repartoDevolucion)
         $v['devolucion'] = $puedeAnular ? \App\Libraries\VentaService::datosDevolucion($v) : null;
+        $v['favor_usado']    = \App\Libraries\CobroService::favorUsado($id);
+        $v['favor_cliente']  = $clienteId > 0 ? \App\Libraries\CobroService::favor($clienteId, (int) $this->empresaId()) : 0.0;
         unset($v['cliente_id'], $v['empresa_id']);
         $v['puede_agregar']  = $puedeAnular && substr((string) $v['fecha'], 0, 10) === date('Y-m-d') && $abonos === 0;
         $v['tiene_cliente']  = $clienteId > 0;
@@ -396,7 +399,10 @@ class MovilApiController extends BaseController
                 }
             }
         }
-        $v['pagos'] = Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ?", [$id]);
+        // Lo pagado con saldo a favor sale como SALDO_FAVOR; CREDITO queda con lo fiado de verdad (firma del ticket)
+        $v['pagos'] = \App\Libraries\CobroService::pagosConFavor(
+            Db::all("SELECT forma_pago, monto, referencia FROM ventas_pagos WHERE venta_id = ?", [$id]), $v['favor_usado']
+        );
         $v['vuelto'] = \App\Libraries\VentaService::vueltoEfectivo((string) $v['numero_factura'], $v['caja_id'] ? (int) $v['caja_id'] : null);
         unset($v['caja_id']);
         // Adjuntar / cambiar el comprobante después de cobrar: quien hizo la venta o quien puede anular
@@ -656,6 +662,7 @@ class MovilApiController extends BaseController
         if (!$cliente) return $this->json(['error' => 'Cliente no encontrado.'], 404);
         return $this->json([
             'cliente'  => $cliente,
+            'favor'    => \App\Libraries\CobroService::favor($id, $this->empresaId()),
             'facturas' => \App\Libraries\CobroService::pendientes($id, $this->empresaId()),
             'recibos'  => Db::all("SELECT numero, monto, forma_pago, fecha FROM cobros WHERE cliente_id = ? ORDER BY cobro_id DESC LIMIT 5", [$id]),
         ]);
@@ -769,7 +776,7 @@ class MovilApiController extends BaseController
             ];
         }
         foreach (Db::all(
-            "SELECT c.cobro_id, c.numero, c.fecha, c.monto, c.forma_pago, c.referencia, c.comprobante,
+            "SELECT c.cobro_id, c.numero, c.fecha, c.monto, c.a_favor, c.forma_pago, c.referencia, c.comprobante,
                     (SELECT GROUP_CONCAT(COALESCE(v.numero_factura, s.numero) SEPARATOR ', ')
                      FROM cobros_ventas cv LEFT JOIN ventas v ON v.venta_id = cv.venta_id LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
                      WHERE cv.cobro_id = c.cobro_id) AS aplicado
@@ -779,6 +786,7 @@ class MovilApiController extends BaseController
             $mov[] = [
                 'tipo' => 'abono', 'id' => (int) $c['cobro_id'], 'numero' => $c['numero'], 'fecha' => $c['fecha'],
                 'monto' => (float) $c['monto'], 'forma' => $c['forma_pago'], 'referencia' => $c['referencia'], 'aplicado' => $c['aplicado'],
+                'a_favor' => (float) $c['a_favor'],
                 'foto'  => $c['comprobante'] ? md5((string) $c['comprobante']) : null,
             ];
         }
@@ -786,12 +794,34 @@ class MovilApiController extends BaseController
 
         return $this->json([
             'saldo'       => (float) $cliente['saldo_pendiente'],
+            'favor'       => \App\Libraries\CobroService::favor($id, $empresa),
             'movimientos' => $mov,
             'puedeCobrar' => Auth::can('ventas.crear') || Auth::can('pos.usar'),
         ]);
     }
 
-    /** POST /m/api/cobro {cliente_id, monto, forma_pago, referencia?, venta_id?, confirmar_repetido?} — 409 + repetido si es igual a uno reciente */
+    /** POST /m/api/cliente/{id}/devolver-favor {monto, forma_pago, motivo} — ver CobroService::devolverFavor(). */
+    public function devolverFavor(int $id)
+    {
+        $d = $this->jsonInput();
+        try {
+            Db::begin();
+            $r = \App\Libraries\CobroService::devolverFavor(
+                $id, (float) ($d['monto'] ?? 0), (string) ($d['forma_pago'] ?? ''), (string) ($d['motivo'] ?? ''),
+                ['empresa_id' => (int) $this->empresaId(), 'sucursal_id' => (int) $this->sucursalId()]
+            );
+            Db::commit();
+        } catch (\Throwable $e) {
+            Db::rollback();
+            return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo devolver el saldo a favor.'], 422);
+        }
+        return $this->json(['success' => true, 'mensaje' => 'Se devolvieron $' . number_format($r['monto'], 2) . '. Queda a favor $' . number_format($r['favor'], 2) . '.'] + $r);
+    }
+
+    /**
+     * POST /m/api/cobro {cliente_id, monto, forma_pago, referencia?, venta_id?, confirmar_repetido?, permitir_favor?}
+     * 409 + repetido si es igual a uno reciente; 409 + a_favor si pasa de la deuda y falta permitir_favor.
+     */
     public function crearCobro()
     {
         if (!Auth::can('ventas.crear') && !Auth::can('pos.usar')) return $this->json(['error' => 'Sin permiso para registrar cobros.'], 403);
@@ -809,7 +839,8 @@ class MovilApiController extends BaseController
             $res = \App\Libraries\CobroService::registrar(
                 (int) ($d['cliente_id'] ?? 0), (float) ($d['monto'] ?? 0), $forma,
                 isset($d['referencia']) ? (string) $d['referencia'] : null, null,
-                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'confirmar_repetido' => !empty($d['confirmar_repetido'])],
+                ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId(), 'confirmar_repetido' => !empty($d['confirmar_repetido']),
+                 'permitir_favor' => !empty($d['permitir_favor'])],
                 !empty($d['venta_id']) ? (int) $d['venta_id'] : null
             );
             if ($tieneFoto) {
@@ -821,6 +852,10 @@ class MovilApiController extends BaseController
             Db::rollback();
             \App\Libraries\Comprobantes::borrar($ruta);
             return $this->json(['error' => $e->getMessage(), 'repetido' => true], 409);
+        } catch (\App\Libraries\SaldoAFavor $e) {
+            Db::rollback();
+            \App\Libraries\Comprobantes::borrar($ruta);
+            return $this->json(['error' => $e->getMessage(), 'a_favor' => $e->aFavor], 409);
         } catch (\Throwable $e) {
             Db::rollback();
             \App\Libraries\Comprobantes::borrar($ruta);

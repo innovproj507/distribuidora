@@ -104,7 +104,8 @@
     if (Number(v.descuento) > 0) dosColumnas('Descuento', '-' + dinero(v.descuento)).forEach(function (x) { izq(x); });
     if (Number(v.itbms) > 0) dosColumnas('ITBMS', dinero(v.itbms)).forEach(function (x) { izq(x); });
     dosColumnas('TOTAL', dinero(v.total), 16).forEach(function (x) { izq(x, { b: true, g: true }); });
-    const nombres = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CREDITO: 'Credito', CHEQUE: 'Cheque' };
+    const nombres = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CREDITO: 'Credito', CHEQUE: 'Cheque',
+      SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolucion', 'SALDO INICIAL': 'Saldo inicial' };
     if ((v.pagos || []).length) {
       izq('');
       v.pagos.forEach(function (p) {
@@ -114,7 +115,8 @@
       // Pagó de más por Yappy / transferencia: el vuelto salió en efectivo
       if (Number(v.vuelto) > 0) dosColumnas('Vuelto (efectivo)', '-' + dinero(v.vuelto)).forEach(function (x) { izq(x); });
     }
-    if ((v.pagos || []).some(function (p) { return p.forma_pago === 'CREDITO'; })) {
+    // Firma solo si quedó algo fiado de verdad (lo pagado con saldo a favor viene aparte)
+    if ((v.pagos || []).some(function (p) { return p.forma_pago === 'CREDITO' && Number(p.monto) > 0; })) {
       izq('');
       centro('Firma: ____________________');
     }

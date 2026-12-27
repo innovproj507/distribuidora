@@ -44,7 +44,7 @@ class ClienteController extends BaseController
         return $this->render('clientes.lista', [
             'page_title'    => 'Clientes',
             'page_subtitle' => 'Gestión de clientes',
-            'clientes'      => Fila::lista(Db::all("SELECT * FROM clientes WHERE {$where} ORDER BY nombre ASC LIMIT {$porPagina} OFFSET {$offset}", $params)),
+            'clientes'      => Fila::lista(Db::all("SELECT clientes.*, " . \App\Libraries\CobroService::sqlFavor() . " AS favor FROM clientes WHERE {$where} ORDER BY nombre ASC LIMIT {$porPagina} OFFSET {$offset}", $params)),
             'pagination'    => $pagination,
             'stats'         => Db::row(
                 "SELECT COUNT(*) AS total,
@@ -106,6 +106,7 @@ class ClienteController extends BaseController
             'page_title'    => $cliente['nombre'],
             'page_subtitle' => 'Detalle del cliente',
             'cliente'       => new Fila($cliente),
+            'favor'         => \App\Libraries\CobroService::favor($clienteId, (int) $this->empresaId()),
             'direcciones'   => Fila::lista(Db::all("SELECT * FROM direcciones_cliente WHERE cliente_id = ?", [$clienteId])),
             'ventas'        => Db::all("SELECT * FROM ventas WHERE cliente_id = ? AND sucursal_id = ? ORDER BY fecha DESC LIMIT 20", [$clienteId, $this->sucursalId()]),
             'saldosAnteriores' => \App\Libraries\SaldoAnteriorService::delCliente($clienteId, (int) $this->empresaId()),
@@ -129,12 +130,34 @@ class ClienteController extends BaseController
             Db::begin();
             $r = \App\Libraries\CobroService::anular($cobroId, $motivo, $ctx);
             Db::commit();
-            $this->success("Abono {$r['numero']} anulado. El cliente ahora debe $" . number_format($r['saldo'], 2) . '.');
+            $this->success("Abono {$r['numero']} anulado. El cliente ahora debe $" . number_format($r['saldo'], 2)
+                . ($r['favor'] > 0 ? ' y tiene $' . number_format($r['favor'], 2) . ' a favor' : '') . '.');
         } catch (\Throwable $e) {
             Db::rollback();
             $this->error($e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo anular el abono.');
         }
         return redirect()->to($clienteId ? "/clientes/{$clienteId}?tab=abonos" : '/clientes');
+    }
+
+    /** POST /clientes/{id}/devolver-favor {monto, forma_pago, motivo} — ver CobroService::devolverFavor(). */
+    public function devolverFavor(int $clienteId)
+    {
+        try {
+            Db::begin();
+            $r = \App\Libraries\CobroService::devolverFavor(
+                $clienteId,
+                (float) str_replace(',', '.', (string) $this->request->getPost('monto')),
+                (string) $this->request->getPost('forma_pago'),
+                (string) $this->request->getPost('motivo'),
+                ['empresa_id' => (int) $this->empresaId(), 'sucursal_id' => (int) $this->sucursalId()]
+            );
+            Db::commit();
+            $this->success('Se devolvieron $' . number_format($r['monto'], 2) . ' (' . \App\Libraries\CobroService::etiqueta($r['forma_pago']) . '). Queda a favor $' . number_format($r['favor'], 2) . '.');
+        } catch (\Throwable $e) {
+            Db::rollback();
+            $this->error($e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo devolver el saldo a favor.');
+        }
+        return redirect()->to($this->buscar($clienteId) ? "/clientes/{$clienteId}" : '/clientes');
     }
 
     public function editar(int $clienteId)
@@ -192,12 +215,13 @@ class ClienteController extends BaseController
             return redirect()->to('/clientes');
         }
 
-        // Con ventas, cotizaciones o saldo no se borra (perdería el historial y la deuda)
+        // Con ventas, cotizaciones, cobros (saldo a favor incluido) o saldo no se borra (perdería el historial y la deuda)
         $usos = (int) Db::value("SELECT COUNT(*) FROM ventas WHERE cliente_id = ?", [$clienteId])
-              + (int) Db::value("SELECT COUNT(*) FROM cotizaciones WHERE cliente_id = ?", [$clienteId]);
+              + (int) Db::value("SELECT COUNT(*) FROM cotizaciones WHERE cliente_id = ?", [$clienteId])
+              + (int) Db::value("SELECT COUNT(*) FROM cobros WHERE cliente_id = ?", [$clienteId]);
         if ($usos > 0 || (float) $cliente['saldo_pendiente'] > 0) {
             Db::update('clientes', ['estado' => 'inactivo'], ['cliente_id' => $clienteId]);
-            $this->warning("El cliente tiene ventas, cotizaciones o saldo pendiente: se marcó como inactivo en lugar de eliminarse.");
+            $this->warning("El cliente tiene ventas, cotizaciones, pagos o saldo: se marcó como inactivo en lugar de eliminarse.");
             return redirect()->to('/clientes');
         }
 
@@ -291,7 +315,14 @@ class ClienteController extends BaseController
 
     public function cuentasPorCobrar(): string
     {
+        $clientes = \App\Libraries\CobroService::clientesConSaldos((int) $this->empresaId());
+        $conFavor = array_values(array_filter($clientes, fn ($c) => (float) $c['favor'] > 0));
+
         return $this->render('clientes.cuentas_cobrar', [
+            'clientes'      => $clientes,
+            'conFavor'      => $conFavor,
+            'totalFavor'    => round(array_sum(array_column($conFavor, 'favor')), 2),
+            'clienteSel'    => (int) ($this->request->getGet('cliente') ?? 0),
             'page_title'    => 'Cuentas por Cobrar',
             'page_subtitle' => 'Gestión de cartera y créditos',
             'cuentas'       => Db::all(
@@ -311,7 +342,7 @@ class ClienteController extends BaseController
             // Lo cobrado hoy en esta tienda, por forma de pago
             'cobrosHoy'   => Db::all(
                 "SELECT forma_pago, COUNT(*) AS recibos, SUM(monto) AS total FROM cobros
-                 WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() GROUP BY forma_pago ORDER BY total DESC",
+                 WHERE sucursal_id = ? AND DATE(fecha) = CURDATE() AND " . \App\Libraries\CobroService::sqlConDinero() . " GROUP BY forma_pago ORDER BY total DESC",
                 [$this->sucursalId()]
             ),
             'puedeCobrar' => \App\Libraries\Auth::can('ventas.crear') || \App\Libraries\Auth::can('pos.usar'),

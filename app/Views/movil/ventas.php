@@ -26,12 +26,18 @@ $totalHoy = (float) ($totalHoy ?? 0);
   <?php if (empty($ventas)): ?><p class="text-sm" style="color:var(--ink-soft)">Todavía no hay ventas.</p><?php endif; ?>
   <?php foreach ($ventas as $v):
     $e = $estadoVenta[$v['estado']] ?? [ucfirst((string) $v['estado']), 'var(--line)', 'var(--ink-soft)'];
-    $busq = mb_strtolower($v['numero_factura'] . ' ' . ($v['cliente_nombre'] ?? ''), 'UTF-8'); ?>
+    $busq = mb_strtolower($v['numero_factura'] . ' ' . ($v['cliente_nombre'] ?? ''), 'UTF-8');
+    // Lo pagado con saldo a favor no es fiado: CREDITO solo si de verdad quedó algo a crédito
+    $formaTxt = (string) $v['forma_pago'];
+    if ((float) $v['favor_usado'] > 0) {
+        $fiado    = (float) $v['monto_credito'] - (float) $v['favor_usado'] > 0.004;
+        $formaTxt = $formaTxt === 'CREDITO' ? ($fiado ? 'CREDITO + Saldo a favor' : 'Saldo a favor') : $formaTxt . ' · Saldo a favor';
+    } ?>
     <button type="button" onclick="verVenta(<?= (int) $v['venta_id'] ?>)" class="card !p-3 flex items-center gap-3 text-left venta-card" data-busqueda="<?= esc($busq) ?>">
       <div class="badge-icon text-lg" style="background:var(--purple-light)">🧾</div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium truncate"><?= esc($v['cliente_nombre'] ?: 'Consumidor final') ?></p>
-        <p class="text-xs truncate" style="color:var(--ink-soft)"><?= esc($v['numero_factura']) ?> · <?= date('d/m H:i', strtotime($v['fecha'])) ?> · <?= esc($v['forma_pago']) ?><?= !empty($v['tiene_comprobante']) ? ' 📎' : '' ?></p>
+        <p class="text-xs truncate" style="color:var(--ink-soft)"><?= esc($v['numero_factura']) ?> · <?= date('d/m H:i', strtotime($v['fecha'])) ?> · <?= esc($formaTxt) ?><?= !empty($v['tiene_comprobante']) ? ' 📎' : '' ?></p>
       </div>
       <div class="text-right flex-shrink-0">
         <p class="font-mono text-sm font-semibold"><?= '$' . number_format((float) $v['total'], 2) ?></p>
@@ -106,11 +112,8 @@ $totalHoy = (float) ($totalHoy ?? 0);
   <label class="block text-xs font-semibold mb-1">Motivo *</label>
   <input type="text" id="dv-motivo" maxlength="200" placeholder="Ej: la estufa no enciende" class="w-full px-3 py-3 rounded-xl border mb-3" style="border-color:var(--line)">
   <div id="dv-reembolso-bloque" class="mb-3">
-    <label class="block text-xs font-semibold mb-1">¿Cómo se le devuelve el dinero?</label>
-    <select id="dv-reembolso" class="w-full px-3 py-3 rounded-xl border bg-white" style="border-color:var(--line)">
-      <option value="EFECTIVO">Efectivo (sale de tu caja)</option>
-      <option value="YAPPY">Yappy</option>
-      <option value="TRANSFERENCIA">Transferencia</option>
+    <label class="block text-xs font-semibold mb-1">¿Qué se hace con el dinero?</label>
+    <select id="dv-reembolso" onchange="dvResumen()" class="w-full px-3 py-3 rounded-xl border bg-white" style="border-color:var(--line)">
     </select>
   </div>
   <div class="rounded-xl p-3 mb-3 text-sm" style="background:#fff1f2; color:#9f1239" id="dv-resumen"></div>
@@ -156,7 +159,7 @@ $totalHoy = (float) ($totalHoy ?? 0);
 
 <?php $this->section('extra_js'); ?>
 <script src="/assets/js/foto-producto.js?v=1"></script>
-<script src="/assets/js/ticket.js?v=7"></script>
+<script src="/assets/js/ticket.js?v=8"></script>
 <script>
 document.getElementById('input-busqueda').addEventListener('input', function () {
   const q = this.value.trim().toLowerCase();
@@ -170,6 +173,13 @@ document.getElementById('input-busqueda').addEventListener('input', function () 
 });
 
 let ventaActual = null;
+
+const NOMBRES_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', MIXTO: 'Mixto', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial' };
+function nombrePago(f) { return NOMBRES_PAGO[f] || f; }
+/** "Efectivo $5.00" · "Pagado con saldo a favor $3.00" */
+function textoPago(p) { return (p.forma_pago === 'SALDO_FAVOR' ? 'Pagado con saldo a favor' : nombrePago(p.forma_pago)) + ' ' + dinero(p.monto); }
+/** ¿Quedó algo fiado de verdad? (el servidor ya separa lo pagado con saldo a favor) */
+function hayCredito(v) { return (v.pagos || []).some(function (p) { return p.forma_pago === 'CREDITO' && Number(p.monto) > 0; }); }
 
 /** Ticket en texto para enviarlo por WhatsApp u otra app (sin impresora). */
 function compartirTicket() {
@@ -185,7 +195,7 @@ function compartirTicket() {
     lineas.push(numero(i.cantidad) + (i.unidad_nombre ? ' ' + i.unidad_nombre.toLowerCase() : '') + ' x ' + i.nombre + '  ' + dinero(i.total_linea));
   });
   lineas.push('', 'Subtotal: ' + dinero(v.subtotal), 'ITBMS: ' + dinero(v.itbms), 'TOTAL: ' + dinero(v.total));
-  if (v.pagos && v.pagos.length) lineas.push('Pago: ' + v.pagos.map(function (p) { return p.forma_pago + ' ' + dinero(p.monto); }).join(', '));
+  if (v.pagos && v.pagos.length) lineas.push('Pago: ' + v.pagos.map(textoPago).join(', '));
   if (v.estado === 'anulada') lineas.push('*** ANULADA ***');
   lineas.push('', '¡Gracias por su compra!');
   const texto = lineas.join('\n');
@@ -216,7 +226,7 @@ async function verVenta(id) {
     document.getElementById('v-sub').textContent = dinero(v.subtotal);
     document.getElementById('v-itbms').textContent = dinero(v.itbms);
     document.getElementById('v-total').textContent = dinero(v.total);
-    document.getElementById('v-pagos').textContent = 'Pagos: ' + (v.pagos.length ? v.pagos.map(function (p) { return p.forma_pago + ' ' + dinero(p.monto) + (p.referencia ? ' (ref. ' + p.referencia + ')' : ''); }).join(' · ') : v.forma_pago)
+    document.getElementById('v-pagos').textContent = 'Pagos: ' + (v.pagos.length ? v.pagos.map(function (p) { return textoPago(p) + (p.referencia ? ' (ref. ' + p.referencia + ')' : ''); }).join(' · ') : nombrePago(v.forma_pago))
       + (Number(v.vuelto) > 0 ? ' · vuelto en efectivo −' + dinero(v.vuelto) : '')
       + (v.notas && v.notas !== 'Venta desde móvil' ? ' — ' + v.notas.replace(/^Venta desde móvil — /, '') : '');
     mostrarComprobante(v, id);
@@ -231,7 +241,7 @@ async function verVenta(id) {
 function mostrarComprobante(v, id) {
   const tiene   = Number(v.tiene_comprobante) > 0;
   const digital = (v.pagos || []).some(function (p) { return p.forma_pago === 'YAPPY' || p.forma_pago === 'TRANSFERENCIA'; })
-    || ['YAPPY', 'TRANSFERENCIA', 'MIXTO'].indexOf(v.forma_pago) !== -1;
+    || (!(Number(v.favor_usado) > 0) && ['YAPPY', 'TRANSFERENCIA', 'MIXTO'].indexOf(v.forma_pago) !== -1);
   const puede   = !!v.puede_comprobante;
   document.getElementById('v-comp-bloque').style.display = tiene || (digital && puede) ? 'block' : 'none';
   const url = '/m/api/venta/' + Number(id) + '/comprobante?v=' + encodeURIComponent(v.comprobante_v || '');
@@ -302,6 +312,9 @@ function abrirDevolucion(n) {
   document.getElementById('dv-motivo').value = '';
   document.querySelector('input[name="dv-estado"][value="0"]').checked = true;
   document.getElementById('dv-boton').disabled = false;
+  // "Dejar a favor" primero y por defecto; sin cliente no se ofrece
+  document.getElementById('dv-reembolso').innerHTML = (ventaActual.tiene_cliente ? '<option value="SALDO_FAVOR">Dejar a favor del cliente</option>' : '')
+    + '<option value="EFECTIVO">Devolver en efectivo (sale de tu caja)</option><option value="YAPPY">Devolver por Yappy</option><option value="TRANSFERENCIA">Devolver por transferencia</option>';
   dvModo();
   cerrarSheet('sheet-venta');
   setTimeout(function () { abrirSheet('sheet-devolver'); }, 200);
@@ -326,10 +339,17 @@ function dvResumen() {
   const otras = Math.min(deAbonos, info.otra_deuda);
   const devolver = r2(monto - aCredito - otras);
   document.getElementById('dv-reembolso-bloque').style.display = devolver > 0.004 ? '' : 'none';
+  // Dejado a favor, primero paga lo que el cliente todavía deba en otras facturas
+  let destino = 'Se le devuelven <b>' + dinero(devolver) + '</b> al cliente.';
+  if (document.getElementById('dv-reembolso').value === 'SALDO_FAVOR') {
+    const paga = Math.min(devolver, Math.max(0, r2(info.otra_deuda - otras)));
+    destino = (paga > 0.004 ? 'Se usan <b>' + dinero(paga) + '</b> para sus otras deudas.<br>' : '')
+      + 'Quedan <b>' + dinero(r2(devolver - paga)) + '</b> a favor del cliente.';
+  }
   document.getElementById('dv-resumen').innerHTML = 'La factura baja <b>' + dinero(monto) + '</b>.'
     + (aCredito > 0.004 ? '<br>Se descuentan <b>' + dinero(aCredito) + '</b> de lo que debe de esta factura.' : '')
     + (otras > 0.004 ? '<br>Se descuentan <b>' + dinero(otras) + '</b> de sus otras deudas (lo que ya abonó a esta factura pasa a ellas).' : '')
-    + (devolver > 0.004 ? '<br>Se le devuelven <b>' + dinero(devolver) + '</b> al cliente.' : '<br>No se le devuelve dinero.');
+    + (devolver > 0.004 ? '<br>' + destino : '<br>No se le devuelve dinero.');
 }
 async function dvGuardar() {
   const motivo = document.getElementById('dv-motivo').value.trim();
@@ -353,14 +373,17 @@ async function dvGuardar() {
 let agProducto = null, agTimer = null, agLista = [];
 function abrirAgregar() {
   const v = ventaActual;
-  const credito = (v.pagos || []).some(function (p) { return p.forma_pago === 'CREDITO'; });
+  const credito = hayCredito(v);
+  // Factura que usó saldo a favor: lo agregado gasta primero el favor que le quede
+  const favor = !credito && Number(v.favor_usado) > 0 ? Number(v.favor_cliente) || 0 : 0;
   agProducto = null;
   document.getElementById('ag-buscar').value = '';
   document.getElementById('ag-resultados').innerHTML = '';
   document.getElementById('ag-form').style.display = 'none';
   document.getElementById('ag-boton').disabled = false;
   document.getElementById('ag-ayuda').innerHTML = 'Se cobra al precio de la tienda, sale del inventario y se suma a <b>' + esc(v.numero_factura) + '</b>'
-    + (credito ? ' y al <b>crédito</b> del cliente.' : '.');
+    + (credito ? ' y al <b>crédito</b> del cliente.' : '.')
+    + (favor > 0 ? ' Primero se usa su saldo a favor (<b>' + dinero(favor) + '</b>); el resto, con la forma que elijas.' : '');
   document.getElementById('ag-forma-bloque').style.display = credito ? 'none' : '';
   document.getElementById('ag-op-credito').hidden = !v.tiene_cliente;
   document.getElementById('ag-forma').value = 'EFECTIVO';
@@ -410,7 +433,7 @@ async function agGuardar() {
   if (cantidad <= 0) { toast('Escribe la cantidad', 'error'); return; }
   const boton = document.getElementById('ag-boton');
   boton.disabled = true;
-  const credito = (ventaActual.pagos || []).some(function (p) { return p.forma_pago === 'CREDITO'; });
+  const credito = hayCredito(ventaActual);
   try {
     await api('/m/api/venta/' + ventaActual.venta_id + '/agregar', { method: 'POST', body: {
       producto_id: agProducto.producto_id, cantidad: cantidad,

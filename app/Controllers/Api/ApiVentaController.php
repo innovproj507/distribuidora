@@ -56,7 +56,10 @@ class ApiVentaController extends ApiController
              JOIN productos p ON d.producto_id = p.producto_id WHERE d.venta_id = ?",
             [$id]
         );
-        $venta['pagos'] = Db::all("SELECT forma_pago, monto FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$id]);
+        $venta['favor_usado'] = \App\Libraries\CobroService::favorUsado($id);
+        $venta['pagos']       = \App\Libraries\CobroService::pagosConFavor(
+            Db::all("SELECT forma_pago, monto FROM ventas_pagos WHERE venta_id = ? ORDER BY pago_id", [$id]), $venta['favor_usado']
+        );
         return $this->ok($venta);
     }
 
@@ -116,8 +119,9 @@ class ApiVentaController extends ApiController
         }
 
         try {
+            $clienteId = VentaService::clienteDeVenta($id);
             Db::begin();
-            $nota = VentaService::anular($id, (int) $venta['sucursal_id'], $this->empresaId(), trim((string) ($this->entrada()['motivo'] ?? '')) ?: 'Anulación desde API');
+            $nota = VentaService::anular($id, (int) $venta['sucursal_id'], $this->empresaId(), trim((string) ($this->entrada()['motivo'] ?? '')) ?: 'Anulación desde API', $clienteId);
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();
