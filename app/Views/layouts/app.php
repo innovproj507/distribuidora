@@ -141,19 +141,23 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
         .nav-section:first-child { margin-top:.5rem; }
         [x-cloak] { display:none !important; }
 
+        /* Color por tienda: verde Rio Tigre (base), azul Rio Sidra (ver tienda_azul()) */
+        body { --sb-fondo:#0a3320; --sb-titulo:#072516; --sb-borde:#14472f; --sb-hover:#0f4a2e; --sb-icono:#a7d7b5; --sb-flecha:#86c79a; --sb-sub-fondo:#16603f; --sb-sub-borde:#227a52; --sb-sub-hover:#1d7149; --sb-activo-texto:#0a3320; --fila-hover:#eaf5ee; }
+        body.tienda-azul { --sb-fondo:#0b2a55; --sb-titulo:#071d3d; --sb-borde:#1b4278; --sb-hover:#123a70; --sb-icono:#a9c8f0; --sb-flecha:#86aee0; --sb-sub-fondo:#1a4f94; --sb-sub-borde:#2c66b3; --sb-sub-hover:#225da8; --sb-activo-texto:#0b2a55; --fila-hover:#eaf1fb; }
+
         /* ── Menú lateral estilo clásico (negro, grupos con flecha, ítem activo azul) ── */
-        aside.sb { background:#0a3320; border-right:0; font-family:"Ubuntu","Inter",sans-serif; }
-        .sb-titulo { padding:.85rem 1.1rem .75rem; background:#072516; }
+        aside.sb { background:var(--sb-fondo); border-right:0; font-family:"Ubuntu","Inter",sans-serif; }
+        .sb-titulo { padding:.85rem 1.1rem .75rem; background:var(--sb-titulo); }
         .sb-titulo p.sb-nombre { color:#fff; font-weight:700; font-size:1.05rem; line-height:1.2; }
-        .sb-link { display:flex; align-items:center; gap:0; width:100%; min-height:2.5rem; padding:.55rem 1.1rem; color:#e5e7eb; font-size:.875rem; background:#0a3320; border:0; border-top:1px solid #14472f; cursor:pointer; text-decoration:none; transition:background .15s, color .15s; }
-        .sb-link:hover { background:#0f4a2e; color:#fff; }
-        .sb-ico { width:2rem; flex-shrink:0; text-align:left; color:#a7d7b5; font-size:.95rem; }
-        .sb-flecha { margin-left:auto; color:#86c79a; font-size:.9rem; }
-        .sb-sub { background:#16603f; border-left:4px solid #f97316; }
-        .sb-sub .sb-link { background:#16603f; border-top:1px solid #227a52; padding-left:1.6rem; color:#e5e7eb; font-size:.84rem; }
-        .sb-sub .sb-link:hover { background:#1d7149; }
-        .sb-link.sb-activo, .sb-sub .sb-link.sb-activo { background:#f4a95c; color:#0a3320; font-weight:700; }
-        .sb-link.sb-activo .sb-ico { color:#0a3320; }
+        .sb-link { display:flex; align-items:center; gap:0; width:100%; min-height:2.5rem; padding:.55rem 1.1rem; color:#e5e7eb; font-size:.875rem; background:var(--sb-fondo); border:0; border-top:1px solid var(--sb-borde); cursor:pointer; text-decoration:none; transition:background .15s, color .15s; }
+        .sb-link:hover { background:var(--sb-hover); color:#fff; }
+        .sb-ico { width:2rem; flex-shrink:0; text-align:left; color:var(--sb-icono); font-size:.95rem; }
+        .sb-flecha { margin-left:auto; color:var(--sb-flecha); font-size:.9rem; }
+        .sb-sub { background:var(--sb-sub-fondo); border-left:4px solid #f97316; }
+        .sb-sub .sb-link { background:var(--sb-sub-fondo); border-top:1px solid var(--sb-sub-borde); padding-left:1.6rem; color:#e5e7eb; font-size:.84rem; }
+        .sb-sub .sb-link:hover { background:var(--sb-sub-hover); }
+        .sb-link.sb-activo, .sb-sub .sb-link.sb-activo { background:#f4a95c; color:var(--sb-activo-texto); font-weight:700; }
+        .sb-link.sb-activo .sb-ico { color:var(--sb-activo-texto); }
         /* Menú contraído: una sola clase en el aside decide todo (sin depender de varios x-show) */
         .sb-colapsado .sb-texto, .sb-colapsado .sb-flecha, .sb-colapsado .sb-sub, .sb-colapsado .sb-nombre-bloque { display:none !important; }
         .sb-colapsado .sb-link { justify-content:center; padding-left:0; padding-right:0; }
@@ -166,12 +170,12 @@ $breadcrumbLabel = $page_title ?? 'Sistema POS';
         :where(main table > tbody > tr:nth-child(even)) { background-color:#f4f6f8; }
         :where(main table > tbody > tr:nth-child(odd))  { background-color:#ffffff; }
         main table > tbody > tr { border-top:1px solid #e5e9ee !important; }   /* línea entre filas celeste más oscuro */
-        :where(main table > tbody > tr:hover) { background-color:#eaf5ee; }   /* al pasar el cursor: un toque de verde */
+        :where(main table > tbody > tr:hover) { background-color:var(--fila-hover); }   /* al pasar el cursor: un toque de verde */
     </style>
     <?= $this->renderSection('extra_css') ?>
 </head>
 
-<body class="min-h-screen flex" style="background:#f1f5f9;" x-data="sidebarState()" x-init="init()">
+<body class="min-h-screen flex<?= tienda_azul($sucursal_actual ?? null) ? ' tienda-azul' : '' ?>" style="background:#f1f5f9;" x-data="sidebarState()" x-init="init()">
 
     <!-- ══ SIDEBAR ══ -->
     <aside class="sb flex flex-col flex-shrink-0 overflow-y-auto overflow-x-hidden z-40 transition-all duration-200" :class="sidebarCollapsed ? 'w-20 sb-colapsado' : 'w-64'">

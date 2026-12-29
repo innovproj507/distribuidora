@@ -8,6 +8,7 @@
   --navy-light:#E3F3E7;
   --lime:#43B02A;        /* verde claro del logo */
   --lime-light:#EAF7DF;
+  --lime-dark:#238A33;
   --green:#1E8F5F;
   --green-light:#E4F5EC;
   --orange:#DB7A1F;
@@ -24,6 +25,20 @@
   --amber-light:#FBEFD6;
   --line:#E2E8E2;
 }
+/* Rio Sidra en azul (la clase la pone el layout); Rio Tigre queda en el verde de :root */
+body.tienda-azul{
+  --navy-dark:#0A2F66;
+  --navy:#1B5FBF;
+  --navy-light:#E3ECFA;
+  --lime:#3B8DE8;
+  --lime-light:#E2EEFD;
+  --lime-dark:#1F6BC4;
+  --teal:#1B5FBF;
+  --teal-dark:#0A2F66;
+  --teal-light:#E3ECFA;
+}
+body.tienda-azul .field-input:focus{ box-shadow:0 0 0 3px rgba(27,95,191,.15); }
+body.tienda-azul .sheet-backdrop{ background:rgba(8,28,64,.4); }
 body{ font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
 .font-head{ font-family:'Space Grotesk',sans-serif; }
 .font-mono{ font-family:'IBM Plex Mono',monospace; }
@@ -59,7 +74,7 @@ body{ font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
   content:''; position:absolute; right:-18px; top:-18px; width:80px; height:80px;
   border-radius:50%; background:rgba(255,255,255,.12);
 }
-.stat-teal{ background:linear-gradient(160deg, var(--lime) 0%, #238A33 100%); }
+.stat-teal{ background:linear-gradient(160deg, var(--lime) 0%, var(--lime-dark) 100%); }
 .stat-amber{ background:linear-gradient(160deg, var(--amber) 0%, var(--amber-dark) 100%); }
 .stat-navy{ background:linear-gradient(160deg, var(--navy) 0%, var(--navy-dark) 100%); }
 

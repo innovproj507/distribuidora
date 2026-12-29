@@ -30,6 +30,14 @@ if (!function_exists('ver_costos')) {
     }
 }
 
+if (!function_exists('tienda_azul')) {
+    /** El color de la interfaz dice la tienda: Rio Sidra (prefijo S) azul; las demás, verde. */
+    function tienda_azul(?array $sucursal): bool
+    {
+        return strtoupper(trim((string) ($sucursal['prefijo'] ?? ''))) === 'S';
+    }
+}
+
 if (!function_exists('flash')) {
     /**
      * Agrega un mensaje flash para el siguiente request.

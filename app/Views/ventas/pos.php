@@ -120,7 +120,8 @@
 <body class="min-h-screen bg-gray-50 flex flex-col">
     <div id="toast-container"></div>
     <!-- Header fijo premium -->
-    <header class="bg-white shadow-md border-b border-gray-200 sticky top-0 z-50">
+    <?php $colorTienda = tienda_azul($sucursal_actual ?? null) ? '#1a4f94' : '#16603f'; ?>
+    <header class="bg-white shadow-md border-b border-gray-200 sticky top-0 z-50" style="border-top:5px solid <?= $colorTienda ?>;">
         <div class="px-4 py-1">
             <div class="flex justify-between items-center">
                 <!-- Logo y Empresa -->
@@ -129,7 +130,7 @@
                     <div>
                         <h1 class="text-sm font-black text-slate-800 uppercase tracking-tight leading-none"><?= esc($empresa_actual['nombre_comercial'] ?? $empresa_actual['razon_social'] ?? 'Mi Empresa') ?></h1>
                         <div class="flex items-center gap-2 mt-0.5">
-                            <p class="text-[10px] text-pos font-bold uppercase tracking-widest"><i class="fas fa-map-marker-alt mr-1"></i>Sede Principal</p>
+                            <p class="text-[10px] font-bold uppercase tracking-widest" style="color:<?= $colorTienda ?>;"><i class="fas fa-map-marker-alt mr-1"></i><?= esc($sucursal_actual['nombre'] ?? '') ?></p>
                             <span class="text-[9px] text-slate-400 font-mono bg-slate-100 rounded px-1 py-0.5">v<?= APP_VERSION ?></span>
                         </div>
                     </div>

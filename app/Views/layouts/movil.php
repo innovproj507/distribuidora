@@ -13,13 +13,14 @@ $rolEtiquetas = ['superadmin' => 'Propietario', 'superuser' => 'Propietario', 'a
                  'cajero' => 'Cajero', 'vendedor' => 'Vendedor', 'comprador' => 'Comprador', 'auditor' => 'Auditor'];
 $rolTexto    = $rolEtiquetas[Auth::rol()] ?? ucfirst((string) Auth::rol());
 $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '');
+$tiendaAzul   = tienda_azul($sucursal_actual ?? null);
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0A4D2A">
+<meta name="theme-color" content="<?= $tiendaAzul ? '#0A2F66' : '#0A4D2A' ?>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="csrf-token" content="<?= esc($csrf_token) ?>">
@@ -32,11 +33,11 @@ $tiendaNombre = $sucursal_actual['nombre'] ?? ($deposito_actual['nombre'] ?? '')
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/movil/app.css?v=9">
+<link rel="stylesheet" href="/movil/app.css?v=10">
 <?= !empty($embebido) ? $this->renderSection('extra_css') : '' ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body class="pb-24<?= !empty($embebido) ? ' web-embebido' : '' ?>">
+<body class="pb-24<?= !empty($embebido) ? ' web-embebido' : '' ?><?= $tiendaAzul ? ' tienda-azul' : '' ?>">
 
 <header class="header-grad pt-6 <?= !empty($heroHeader) ? 'pb-14' : 'pb-6' ?> px-5 rounded-b-[30px] safe-top">
   <div class="flex items-center gap-3">
