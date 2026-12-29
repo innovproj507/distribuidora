@@ -284,8 +284,7 @@ final class CompraService
             $oldAvg       = (float) $inv['costo_promedio'];
         }
 
-        $newQty = $oldQty + $cantidadBase;
-        $newAvg = ($oldQty <= 0 || $newQty <= 0) ? $costoUnit : (($oldQty * $oldAvg) + ($cantidadBase * $costoUnit)) / $newQty;
+        $newAvg = PrecioTienda::promedio($oldQty, (float) $oldAvg, $cantidadBase, $costoUnit);
 
         InventarioService::registrar($inventarioId, 'entrada', $cantidadBase, $compraId, 'compras', "Compra {$factura}");
 

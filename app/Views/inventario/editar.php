@@ -14,6 +14,7 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
 <?php $this->section('content'); ?>
 
 <form action="/inventario/<?= $producto->producto_id ?>/editar" method="POST" enctype="multipart/form-data" class="w-full"
+      <?php if (ver_costos()): ?>onsubmit="return avisoCostoMayor(event, (this.elements.costo || {}).value, (this.elements.precio_a || {}).value)"<?php endif; ?>
       x-data='{
           precio: <?= json_encode($precioActual) ?>,
           costo: <?= json_encode(ver_costos() ? (float) $producto->costo : 0.0) ?>,
@@ -266,5 +267,6 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
         </div>
     </details>
 </form>
+<?php if (ver_costos()) echo view('partials/aviso_costo'); ?>
 
 <?php $this->endSection(); ?>

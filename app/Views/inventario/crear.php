@@ -2,7 +2,8 @@
 <?php $this->section('content'); ?>
 
 <div x-data="productoForm()">
-<form action="/inventario/nuevo" method="POST" enctype="multipart/form-data">
+<form action="/inventario/nuevo" method="POST" enctype="multipart/form-data"
+      <?php if (ver_costos()): ?>onsubmit="return avisoCostoMayor(event, (this.elements.costo_inicial || {}).value, (this.elements.precio_a || {}).value)"<?php endif; ?>>
     <?= csrf_field() ?>
     <input type="hidden" name="unidades_json"  :value="JSON.stringify(unidades)">
     <input type="hidden" name="categoria_id"   :value="selCategoria">
@@ -389,6 +390,7 @@
 <?php $this->endSection(); ?>
 
 <?php $this->section('extra_js'); ?>
+<?php if (ver_costos()) echo view('partials/aviso_costo'); ?>
 <script>
 function productoForm() {
     return {

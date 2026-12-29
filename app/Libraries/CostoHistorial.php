@@ -6,7 +6,8 @@ namespace App\Libraries;
 
 /**
  * Historial de costos por producto y tienda (tabla costos_historial). Se llama desde donde cambia
- * el costo: recepción de compras, ingreso manual de stock con costo y edición del costo.
+ * el costo: recepción de compras, ingreso manual de stock con costo, edición del costo y
+ * recepción de traslados (origen 'traslado').
  * Nunca lanza: un fallo aquí no debe frenar una compra ni una venta.
  */
 class CostoHistorial

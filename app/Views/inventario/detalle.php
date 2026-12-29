@@ -184,7 +184,7 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
             $dif = $h['costo_anterior'] !== null ? (float) $h['costo_nuevo'] - (float) $h['costo_anterior'] : null; ?>
             <tr>
                 <td class="px-4 py-2 text-gray-600 whitespace-nowrap"><?= date('d/m/Y', strtotime($h['fecha'])) ?></td>
-                <td class="px-4 py-2 text-xs text-gray-600"><?= ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo'][$h['origen']] ?? esc($h['origen']) ?>
+                <td class="px-4 py-2 text-xs text-gray-600"><?= ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo', 'traslado' => 'Traslado'][$h['origen']] ?? esc($h['origen']) ?>
                     <?php if ($h['compra']): ?><a href="/compras/<?= (int) $h['compra_id'] ?>" class="font-mono text-sky-600"><?= esc($h['compra']) ?></a><?php endif; ?>
                     <?php if ($h['proveedor']): ?><span class="text-gray-400">· <?= esc($h['proveedor']) ?></span><?php endif; ?></td>
                 <td class="px-4 py-2 text-right font-mono text-gray-500"><?= $h['costo_anterior'] !== null ? '$' . number_format((float) $h['costo_anterior'], 4) : '—' ?></td>
@@ -202,7 +202,8 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
 <!-- Agregar stock (mismo formulario de siempre) -->
 <div id="agregar-stock" class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4 print:hidden">
     <div class="border-b border-gray-100 px-4 sm:px-6 py-3"><h2 class="text-sm font-semibold text-gray-900">Agregar stock</h2></div>
-    <form action="/inventario/<?= $id ?>/stock" method="POST" class="p-4 sm:p-6 grid sm:grid-cols-5 gap-4 items-end">
+    <form action="/inventario/<?= $id ?>/stock" method="POST" class="p-4 sm:p-6 grid sm:grid-cols-5 gap-4 items-end"
+          <?php if (ver_costos()): ?>onsubmit="return avisoCostoStock(event)"<?php endif; ?>>
         <?= csrf_field() ?>
         <div>
             <label class="block text-xs font-semibold text-gray-500 mb-1">Depósito *</label>
@@ -220,7 +221,7 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
                 <select name="unidad_id" class="<?= $campo ?> !w-auto" title="En qué se cuenta lo que entra">
                     <option value=""><?= esc(\App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und')) ?></option>
                     <?php foreach ($unidades as $u): ?>
-                        <option value="<?= (int) $u['unidad_id'] ?>"><?= esc($u['nombre']) ?> ×<?= $num($u['factor_conversion']) ?></option>
+                        <option value="<?= (int) $u['unidad_id'] ?>" data-factor="<?= (float) $u['factor_conversion'] ?>"><?= esc($u['nombre']) ?> ×<?= $num($u['factor_conversion']) ?></option>
                     <?php endforeach; ?>
                 </select>
                 <?php endif; ?>
@@ -239,6 +240,18 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
         </button>
     </form>
 </div>
+<?php if (ver_costos()): ?>
+<?= view('partials/aviso_costo') ?>
+<script>
+// El costo escrito es de la presentación elegida: se lleva a la unidad antes de comparar con el precio
+function avisoCostoStock(ev) {
+    const f = ev.target;
+    const uSel = f.querySelector('[name=unidad_id]');
+    const factor = uSel ? (parseFloat(uSel.options[uSel.selectedIndex].dataset.factor) || 1) : 1;
+    return avisoCostoMayor(ev, (parseFloat(f.querySelector('[name=costo]').value) || 0) / factor, <?= json_encode($precio) ?>);
+}
+</script>
+<?php endif; ?>
 
 <?php if (\App\Libraries\Auth::can('inventario.ajustar') && empty($producto->maneja_lotes)): ?>
 <!-- Sacar stock sin venta: consumo de ayudantes / dueño, uso local, merma -->

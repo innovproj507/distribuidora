@@ -6,7 +6,7 @@ $v = fn (string $campo, $def = '') => old($campo, $def);
 
 <a href="/m/inventario" class="inline-flex items-center gap-1 text-xs mb-3 px-3 py-1.5 rounded-full bg-white border" style="border-color:var(--line); color:var(--ink-soft)">← Inventario</a>
 
-<form method="POST" action="/m/productos/nuevo" enctype="multipart/form-data" onsubmit="this.querySelector('[type=submit]').disabled = true">
+<form method="POST" action="/m/productos/nuevo" enctype="multipart/form-data" onsubmit="<?php if (ver_costos()): ?>if (!avisoCostoMayor(event, (this.elements.costo || {}).value, (this.elements.precio || {}).value)) return false; <?php endif; ?>this.querySelector('[type=submit]').disabled = true">
   <?= csrf_field() ?>
 
   <div class="card mb-4">
@@ -118,6 +118,7 @@ $v = fn (string $campo, $def = '') => old($campo, $def);
 
   <button type="submit" class="btn-primario mb-6">Crear producto</button>
 </form>
+<?php if (ver_costos()) echo view('partials/aviso_costo'); ?>
 
 <?php $this->endSection(); ?>
 

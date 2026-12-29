@@ -189,7 +189,16 @@ async function registrarCompra() {
     if (compra[ids[i]].cantidad <= 0) { toast('Revisa las cantidades: deben ser mayores que cero.', 'error'); return; }
   }
 
+<?php if (ver_costos()): ?>
+  const caros = ids.map(function (id) { return compra[id]; })
+    .filter(function (it) { return it.p.precio_a > 0 && it.costo > it.p.precio_a; })
+    .map(function (it) { return '• ' + it.p.nombre + ': costo $' + it.costo.toFixed(4) + ', precio de venta $' + it.p.precio_a.toFixed(2); });
+  if (caros.length && !await Dialogo.confirmar('El costo es mayor que el precio de venta:\n\n' + caros.join('\n')
+    + '\n\n¿Escribiste el costo de la caja o bulto en vez del de la unidad?\n\n¿Guardar así de todos modos?')) return;
+<?php endif; ?>
+
   const boton = document.getElementById('btn-registrar-compra');
+  if (boton.disabled) return;
   boton.disabled = true;
   boton.textContent = 'Registrando…';
   try {

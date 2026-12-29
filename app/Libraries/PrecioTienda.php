@@ -53,6 +53,21 @@ final class PrecioTienda
     }
 
     /**
+     * Costo promedio ponderado al entrar mercancía. Sin costo nuevo se conserva el actual; si no había
+     * stock o no tenía costo, queda el nuevo (un stock con costo 0 no diluye el promedio). No redondea.
+     */
+    public static function promedio(float $existencia, float $costoActual, float $cantidad, float $costoNuevo): float
+    {
+        if ($costoNuevo <= 0) {
+            return $costoActual;
+        }
+        if ($existencia <= 0 || $costoActual <= 0 || $existencia + $cantidad <= 0) {
+            return $costoNuevo;
+        }
+        return (($existencia * $costoActual) + ($cantidad * $costoNuevo)) / ($existencia + $cantidad);
+    }
+
+    /**
      * Fija un precio en una tienda, o en todas con $sucursalId = null. Monto 0 o negativo lo borra.
      */
     public static function fijar(int $productoId, string $tipo, float $monto, ?int $sucursalId): void

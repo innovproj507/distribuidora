@@ -250,9 +250,7 @@ final class ProductoService
             $promedio = $costo;
         } else {
             $inventarioId = (int) $inv['inventario_id'];
-            $existencia   = (float) $inv['existencia'];
-            $nueva        = $existencia + $cantidad;
-            $promedio     = $nueva > 0 ? (($existencia * (float) $inv['costo_promedio']) + ($cantidad * $costo)) / $nueva : $costo;
+            $promedio     = PrecioTienda::promedio((float) $inv['existencia'], (float) $inv['costo_promedio'], $cantidad, $costo);
         }
 
         InventarioService::registrar($inventarioId, 'entrada', $cantidad, $productoId, 'producto', 'Ingreso manual de stock');

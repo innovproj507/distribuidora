@@ -835,6 +835,12 @@ function compraForm() {
             const sospechosos = this.items.filter(i => this.pareceDelBulto(i)).map(i => '• ' + i.nombre + ': $' + i.precio_a + ' por ' + this.nombreBase(i));
             if (sospechosos.length && !await Dialogo.confirmar('Estos precios por UNIDAD son tan altos como el costo de todo el ' + 'bulto/caja:\n\n' + sospechosos.join('\n')
                 + '\n\nSi es el precio del bulto, cancela y usa "Sí, pasarlo al bulto". ¿Guardar así de todos modos?')) return;
+<?php if (ver_costos()): ?>
+            const caros = this.items.filter(i => !this.pareceDelBulto(i) && (parseFloat(i.precio_a) || 0) > 0 && this.costoBase(i) > parseFloat(i.precio_a))
+                .map(i => '• ' + i.nombre + ': costo $' + this.costoBase(i).toFixed(4) + ' por ' + this.nombreBase(i) + ', precio de venta $' + parseFloat(i.precio_a).toFixed(2));
+            if (caros.length && !await Dialogo.confirmar('El costo es mayor que el precio de venta:\n\n' + caros.join('\n')
+                + '\n\n¿Escribiste el costo de la caja o bulto en vez del de la unidad?\n\n¿Guardar así de todos modos?')) return;
+<?php endif; ?>
 
             const accion = this.compraId
                 ? (recibir ? 'guardar la orden y pasar a recibirla' : 'guardar los cambios de la orden')

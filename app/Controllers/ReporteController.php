@@ -364,7 +364,7 @@ class ReporteController extends BaseController
         unset($f);
 
         if (($this->request->getGet('formato') ?? '') === 'xlsx') {
-            $origenes = ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo'];
+            $origenes = ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo', 'traslado' => 'Traslado'];
             $rows = array_map(fn ($f) => [
                 date('d/m/Y H:i', strtotime($f['fecha'])), $f['codigo'], $f['nombre'], $f['categoria'], $f['sucursal'],
                 $origenes[$f['origen']] ?? $f['origen'], (string) $f['compra'], (string) $f['proveedor'],

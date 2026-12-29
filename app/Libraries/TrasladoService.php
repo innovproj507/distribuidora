@@ -138,22 +138,47 @@ final class TrasladoService
 
             $inventarioId = InventarioService::inventarioId((int) $detalle['producto_id'], (int) $traslado['deposito_destino_id']);
 
+            // Costo que viaja con la mercancía: el promedio del origen (o su último costo)
+            $origen = Db::row(
+                "SELECT costo_promedio, ultimo_costo FROM inventario WHERE producto_id = ? AND deposito_id = ?",
+                [$detalle['producto_id'], $traslado['deposito_origen_id']]
+            );
+            $costoOrigen = (float) ($origen['costo_promedio'] ?? 0);
+            if ($costoOrigen <= 0) {
+                $costoOrigen = (float) ($origen['ultimo_costo'] ?? 0);
+            }
+            // Foto del destino ANTES de la entrada (y antes de crear la fila, si es nueva)
+            $destino = $inventarioId
+                ? Db::row("SELECT existencia, costo_promedio, ultimo_costo FROM inventario WHERE inventario_id = ?", [$inventarioId])
+                : null;
+
             if (!$inventarioId) {
                 // Nuevo en el destino: hereda el costo del origen para no quedar en 0
-                $costos = Db::row(
-                    "SELECT costo_promedio, ultimo_costo FROM inventario WHERE producto_id = ? AND deposito_id = ?",
-                    [$detalle['producto_id'], $traslado['deposito_origen_id']]
-                );
                 $inventarioId = Db::insert('inventario', [
                     'producto_id'    => $detalle['producto_id'],
                     'deposito_id'    => $traslado['deposito_destino_id'],
                     'existencia'     => 0,
-                    'costo_promedio' => $costos['costo_promedio'] ?? 0,
-                    'ultimo_costo'   => $costos['ultimo_costo'] ?? 0,
+                    'costo_promedio' => $origen['costo_promedio'] ?? 0,
+                    'ultimo_costo'   => $origen['ultimo_costo'] ?? 0,
                 ]);
             }
 
             InventarioService::registrar($inventarioId, 'traslado_entrada', (float) $detalle['cantidad'], $trasladoId, 'traslados', "Traslado #{$trasladoId} recibido");
+
+            // Costo del destino: promedio ponderado con lo recibido (no toca productos.costo ni la otra tienda)
+            if ($costoOrigen > 0 && (int) $traslado['deposito_origen_id'] !== (int) $traslado['deposito_destino_id']) {
+                $anterior = (float) ($destino['ultimo_costo'] ?? 0);
+                $promedio = PrecioTienda::promedio((float) ($destino['existencia'] ?? 0), (float) ($destino['costo_promedio'] ?? 0), $recibida, $costoOrigen);
+                Db::query(
+                    "UPDATE inventario SET costo_promedio = ?, ultimo_costo = ?, fecha_actualizacion_costo = NOW() WHERE inventario_id = ?",
+                    [$promedio, $costoOrigen, $inventarioId]
+                );
+                if (abs($costoOrigen - $anterior) > 0.0000001) {
+                    $depositoDestino = (int) $traslado['deposito_destino_id'];
+                    CostoHistorial::registrar((int) $detalle['producto_id'], CostoHistorial::sucursalDeDeposito($depositoDestino), $depositoDestino,
+                        $anterior > 0 ? $anterior : null, $costoOrigen, $promedio, $recibida, 'traslado');
+                }
+            }
 
             // Vencimiento: si el destino no tiene fecha, toma la del origen (la mercancía es la misma)
             Db::query(

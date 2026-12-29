@@ -4,7 +4,7 @@ $this->extend('layouts/app');
 $dinero = fn ($v) => '$' . number_format((float) $v, 4);
 $din2   = fn ($v) => '$' . number_format((float) $v, 2);
 $campo  = 'w-full py-1.5 px-0 text-sm bg-transparent border-0 border-b border-gray-200 focus:border-sky-400 focus:ring-0 outline-none';
-$origenes = ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo'];
+$origenes = ['compra' => 'Compra', 'stock' => 'Ingreso manual', 'manual' => 'Cambio de costo', 'traslado' => 'Traslado'];
 $qs = array_filter(['sucursal' => $sucursal_filtro ?: null, 'desde' => $desde, 'hasta' => $hasta, 'q' => $q, 'categoria' => $categoria ?: null, 'solo_cambios' => $solo_cambios ? 1 : null], fn ($v) => $v !== null && $v !== '');
 ?>
 <?php $this->section('extra_css'); ?><?= view('reportes/_imprimir') ?><?php $this->endSection(); ?>
