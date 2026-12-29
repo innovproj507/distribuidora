@@ -233,7 +233,7 @@
                             </div>
                             <div>
                                 <div class="text-sm font-semibold text-emerald-700">Crear producto nuevo</div>
-                                <div class="text-xs text-emerald-500" x-text="'\"' + searchQuery + '\" no existe — registrar ahora'"></div>
+                                <div class="text-xs text-emerald-500" x-text="'«' + searchQuery + '» no existe — registrar ahora'"></div>
                             </div>
                         </div>
                     </div>
@@ -371,9 +371,13 @@
                                         </select>
                                     </td>
                                     <td class="py-3 px-3 text-center">
-                                        <input type="number" step="any" x-model.number="item.costo" @input="recalcPrecioA(item); updateTotals()"
+                                        <input type="number" step="any" x-model.number="item.costo" @input="item.costo_escrito = (item.factor || 1) === 1; recalcPrecioA(item); updateTotals()"
                                             class="w-24 text-center text-sm py-1 bg-gray-50 rounded border-gray-200 focus:border-sky-400 focus:ring-0 font-semibold text-sky-600">
                                         <div class="text-[11px] text-gray-400 mt-0.5" x-text="(item.factor || 1) > 1 ? 'por ' + nombrePres(item).toLowerCase() + ' · $' + costoBase(item).toFixed(4) + ' c/u' : 'por ' + nombreBase(item)"></div>
+                                        <button type="button" x-show="(item.factor || 1) === 1" @click="abrirCaja(item)"
+                                            class="mt-1 inline-flex items-center gap-1 whitespace-nowrap min-h-[28px] px-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
+                                            <i class="fas fa-box"></i> ¿Es de la caja?
+                                        </button>
                                     </td>
                                     <td class="py-3 px-3 text-center">
                                         <div class="relative inline-flex items-center">
@@ -383,10 +387,14 @@
                                         </div>
                                     </td>
                                     <td class="py-3 px-3 text-center align-top">
-                                        <input type="number" step="any" min="0" x-model.number="item.precio_a" @input="recalcMargen(item)"
+                                        <input type="number" step="any" min="0" x-model.number="item.precio_a" @input="item.precio_escrito = true; recalcMargen(item)"
                                             :title="'Precio de 1 ' + nombreBase(item)"
                                             class="w-22 text-center text-sm py-1 bg-sky-50 rounded border-sky-200 focus:border-sky-400 focus:ring-0 font-semibold text-sky-700">
                                         <div class="text-[11px] text-gray-400 mt-0.5" x-text="'por ' + nombreBase(item)"></div>
+                                        <button type="button" x-show="(item.factor || 1) === 1" @click="abrirCaja(item)"
+                                            class="mt-1 inline-flex items-center gap-1 whitespace-nowrap min-h-[28px] px-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
+                                            <i class="fas fa-box"></i> ¿Es de la caja?
+                                        </button>
                                         <!-- Precio unitario tan alto como el costo de toda la presentación: casi seguro es el precio del bulto -->
                                         <div x-show="pareceDelBulto(item)" class="mt-1 text-[11px] text-red-600 font-semibold leading-tight">
                                             ¿Es el precio del <span x-text="nombrePres(item).toLowerCase()"></span>?
@@ -487,6 +495,74 @@
 
     </div><!-- /documento -->
 
+    <!-- Modal: la factura trae el costo (y precio) de la caja; se divide y se llena la línea por unidad -->
+    <div x-show="caja.abierta" class="fixed inset-0 z-50 flex items-center justify-center" x-cloak
+         @keydown.escape.window="caja.abierta && cerrarCaja()">
+        <div class="fixed inset-0 bg-gray-900/50" @click="cerrarCaja()"></div>
+        <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 z-10 max-h-[92vh] overflow-y-auto">
+            <template x-if="caja.item">
+                <div class="p-6">
+                    <div class="flex items-center gap-3 mb-3">
+                        <div class="w-9 h-9 bg-amber-500 rounded-xl flex items-center justify-center shrink-0">
+                            <i class="fas fa-box text-white text-sm"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-base font-bold text-gray-900">Precio por caja</h3>
+                            <p class="text-xs text-gray-500 font-semibold" x-text="caja.item?.nombre"></p>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-500 mb-3">Escribe lo que dice la factura y el sistema saca lo de cada <span x-text="caja.item && nombreBase(caja.item)"></span>.</p>
+
+                    <div class="space-y-3 mb-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1" x-text="caja.item && preguntaTrae(nombreBase(caja.item))"></label>
+                            <input type="number" step="any" min="0" x-ref="cajaTrae" x-model.number="caja.trae"
+                                @focus="$event.target.select()" @keydown.enter.prevent="aplicarCaja()"
+                                class="w-full py-2.5 px-3 text-lg font-semibold rounded-lg border border-gray-200 focus:ring-1 focus:ring-amber-400 focus:border-amber-400 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Costo de la caja $</label>
+                            <input type="number" step="any" min="0" x-model.number="caja.costo"
+                                @focus="$event.target.select()" @keydown.enter.prevent="aplicarCaja()"
+                                class="w-full py-2.5 px-3 text-lg font-semibold rounded-lg border border-gray-200 focus:ring-1 focus:ring-amber-400 focus:border-amber-400 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Precio de venta de la caja $ (opcional)</label>
+                            <input type="number" step="any" min="0" x-model.number="caja.precio"
+                                @focus="$event.target.select()" @keydown.enter.prevent="aplicarCaja()"
+                                class="w-full py-2.5 px-3 text-lg font-semibold rounded-lg border border-gray-200 focus:ring-1 focus:ring-amber-400 focus:border-amber-400 outline-none">
+                        </div>
+                    </div>
+
+                    <div x-show="calculoCaja().valido" class="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                        <p class="text-base font-bold text-emerald-800" x-text="calculoCaja().texto"></p>
+                        <p class="text-sm font-semibold text-emerald-700" x-text="calculoCaja().entran"></p>
+                    </div>
+
+                    <div x-show="calculoCaja().avisoCajas" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <p x-text="calculoCaja().avisoCajas"></p>
+                        <button type="button" @click="sonCajas()" x-text="calculoCaja().botonCajas"
+                            class="mt-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 font-semibold hover:bg-amber-100"></button>
+                    </div>
+
+                    <div x-show="calculoCaja().avisoCara" class="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 font-medium"
+                        x-text="calculoCaja().avisoCara"></div>
+
+                    <div class="flex gap-2">
+                        <button type="button" @click="cerrarCaja()"
+                            class="flex-1 py-2 border border-gray-200 text-gray-600 rounded-lg text-sm font-medium hover:bg-gray-50 transition">
+                            Cancelar
+                        </button>
+                        <button type="button" @click="aplicarCaja()" :disabled="!calculoCaja().valido"
+                            class="flex-1 py-2 bg-amber-500 text-white rounded-lg text-sm font-semibold hover:bg-amber-600 transition shadow-sm disabled:opacity-50">
+                            Usar estos precios
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
 </div><!-- /x-data -->
 
 <script src="/assets/js/lector-teclado.js?v=2"></script>
@@ -523,6 +599,8 @@ function compraForm() {
             sin_factura: false
         }" ?>,
         totals: { subtotal: 0, itbms: 0, total: 0 },
+        // Ventana "Precio por caja" (no entra en el borrador; item es la misma línea de items)
+        caja: { abierta: false, item: null, trae: '', costo: '', precio: '' },
 
         // Borrador en el navegador: se guarda en cada cambio y se recupera si la página se recarga,
         // se cierra la sesión o se cambia de tienda antes de guardar (antes se perdía todo lo escrito)
@@ -738,6 +816,7 @@ function compraForm() {
             const f = item.factor || 1;
             item.precio_pres = parseFloat(item.precio_a) || 0;
             item.precio_a = Math.round(item.precio_pres / f * 10000) / 10000;
+            item.precio_escrito = false;
             this.recalcMargen(item);
         },
         nombreBase(item) { return ((item.unidades || [])[0]?.nombre || 'Unidad').toLowerCase(); },
@@ -745,11 +824,94 @@ function compraForm() {
         unidadesBase(item) { return Math.round((parseFloat(item.cantidad) || 0) * (item.factor || 1) * 100) / 100; },
         costoBase(item) { return (parseFloat(item.costo) || 0) / (item.factor || 1); },
 
+        plural(u) {
+            if (u === 'kg') return u;
+            return u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+        },
+        preguntaTrae(u) {
+            const masculino = ['kg', 'galón', 'litro', 'metro', 'pie'].includes(u);
+            return (masculino ? '¿Cuántos ' : '¿Cuántas ') + this.plural(u) + ' trae la caja?';
+        },
+
+        // ── Precio por caja: la factura trae lo de la caja y la línea se guarda por unidad ──
+        abrirCaja(item) {
+            const pres = (item.unidades || []).filter(u => u.factor > 1 && u.unidad_id);
+            this.caja = {
+                abierta: true,
+                item: item,
+                trae: pres.length === 1 ? pres[0].factor : '',
+                // Solo lo escrito a mano: un costo que vino guardado ya es por unidad y no se divide otra vez
+                costo: item.costo_escrito ? item.costo : '',
+                precio: item.precio_escrito ? item.precio_a : '',
+            };
+            this.$nextTick(() => requestAnimationFrame(() => this.$refs.cajaTrae?.focus()));
+        },
+        cerrarCaja() { this.caja.abierta = false; },
+        calculoCaja() {
+            const item = this.caja.item;
+            const trae = parseFloat(this.caja.trae) || 0;
+            const costo = parseFloat(this.caja.costo) || 0;
+            const precio = parseFloat(this.caja.precio) || 0;
+            const r = { valido: false, texto: '', entran: '', avisoCajas: '', botonCajas: '', avisoCara: '' };
+            if (!item || !(trae > 1)) return r;
+
+            const base = this.nombreBase(item);
+            const cant = parseFloat(item.cantidad) || 0;
+            const num = v => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+            const unidades = n => num(n) + ' ' + (n === 1 ? base : this.plural(base));
+            const cajas = n => num(n) + (n === 1 ? ' caja' : ' cajas');
+
+            if (costo > 0) {
+                r.valido = true;
+                r.costo = Math.round(costo / trae * 1e10) / 1e10;
+                if (precio > 0) {
+                    r.precio = Math.round(precio / trae * 10000) / 10000;
+                } else {
+                    const prueba = { costo: r.costo, factor: 1, margen_pct: item.margen_pct };
+                    this.recalcPrecioA(prueba);
+                    r.precio = prueba.precio_a;
+                }
+                r.texto = 'Cada ' + base + ': cuesta $' + r.costo.toFixed(4) + ' · se vende a $' + r.precio.toFixed(4);
+                r.entran = this.textoEntran(item) + ' = ' + cajas(Math.round(cant / trae * 100) / 100) + ' de ' + num(trae);
+                const ref = parseFloat(item.costo_ref) || 0;
+                if (ref > 0 && r.costo < ref / 4) {
+                    r.avisoCara = 'En el sistema, 1 ' + base + ' de este producto cuesta $' + ref.toFixed(2) + ': parece que aquí 1 ' + base
+                        + ' ya es la caja completa. Si es así, no dividas: cierra esta ventana y pon cuántas cajas son en Cantidad.';
+                }
+            }
+            if (!r.avisoCara && cant > 0 && cant < trae) {
+                r.avisoCajas = 'Pusiste ' + unidades(cant) + ', menos de una caja.';
+                r.botonCajas = (cant === 1 ? 'Es ' : 'Son ') + cajas(cant) + ' (' + unidades(Math.round(cant * trae * 100) / 100) + ')';
+            }
+            return r;
+        },
+        sonCajas() {
+            const item = this.caja.item;
+            item.cantidad = Math.round((parseFloat(item.cantidad) || 0) * (parseFloat(this.caja.trae) || 0) * 100) / 100;
+            this.updateTotals();
+        },
+        aplicarCaja() {
+            const r = this.calculoCaja();
+            if (!r.valido) return;
+            const item = this.caja.item;
+            item.costo = r.costo;
+            if ((parseFloat(this.caja.precio) || 0) > 0) {
+                item.precio_a = r.precio;
+                this.recalcMargen(item);
+            } else {
+                this.recalcPrecioA(item);
+            }
+            item.costo_escrito = false;
+            item.precio_escrito = false;
+            this.updateTotals();
+            this.cerrarCaja();
+        },
+
         /** "Van a entrar 72 unidades": la cantidad convertida a la unidad del inventario. */
         textoEntran(item) {
             const n = this.unidadesBase(item);
             let u = this.nombreBase(item);
-            if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+            if (n !== 1) u = this.plural(u);
             return (n === 1 ? 'Va a entrar ' : 'Van a entrar ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
         },
 
@@ -798,6 +960,7 @@ function compraForm() {
                     precio_pres: 0,
                     cantidad: 1,
                     costo: costo,
+                    costo_ref: costo, // costo actual en la tienda, para avisar si la división sale absurda
                     margen_pct: margen,
                     precio_a: parseFloat(p.precio_a) || parseFloat((costo * (1 + margen / 100)).toFixed(2)),
                     precio_b: parseFloat(p.precio_b) || 0,
@@ -816,6 +979,7 @@ function compraForm() {
             const costo  = this.costoBase(item);
             const margen = parseFloat(item.margen_pct) || 0;
             item.precio_a = parseFloat((costo * (1 + margen / 100)).toFixed(2));
+            item.precio_escrito = false; // ya no es lo que se escribió, sino lo calculado
         },
 
         recalcMargen(item) {
@@ -913,7 +1077,7 @@ function compraForm() {
                         // El servidor recibe unidades base: 2 cajas de 12 a $30 → 24 unidades a $2.50
                         items: this.items.map(i => {
                             const f = i.factor || 1;
-                            const { unidades, factor, precio_pres, con_itbms, ...linea } = i;
+                            const { unidades, factor, precio_pres, con_itbms, costo_escrito, precio_escrito, costo_ref, ...linea } = i;
                             const pres = this.presSeleccionada(i);
                             return { ...linea, itbms: this.itbmsLinea(i), cantidad: Math.round((parseFloat(i.cantidad) || 0) * f * 100) / 100, costo: Math.round((parseFloat(i.costo) || 0) / f * 1e10) / 1e10,
                                      pres_factor: f, pres_nombre: f > 1 ? this.nombrePres(i) : '',

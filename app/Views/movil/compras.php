@@ -86,6 +86,34 @@ $proveedoresJs = array_map(fn ($p) => ['id' => (int) $p['proveedor_id'], 'nombre
 
   <button type="button" id="btn-registrar-compra" onclick="registrarCompra()" class="btn-primario mb-2" style="background:var(--teal)">Registrar compra</button>
 </div>
+
+<!-- Sheet: costo de la caja (encima de la compra, con su propio fondo para que cerrarla no toque la compra) -->
+<div id="caja-fondo" class="sheet-backdrop" style="z-index:75" onclick="cerrarCaja()"></div>
+<div id="sheet-caja" class="sheet" style="transform:translateY(110%); z-index:80">
+  <div class="sheet-handle"></div>
+  <div class="flex items-center justify-between mb-1">
+    <h2 class="font-head text-lg font-semibold">Costo por caja</h2>
+    <button type="button" onclick="cerrarCaja()" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
+  </div>
+  <p class="text-sm font-medium mb-1" id="caja-nombre"></p>
+  <p class="text-xs mb-3" style="color:var(--ink-soft)" id="caja-ayuda"></p>
+  <label class="field-label" for="caja-trae" id="caja-trae-label"></label>
+  <input type="number" inputmode="decimal" min="0" step="any" id="caja-trae" class="field-input mb-3" style="font-size:20px"
+    oninput="pintarCaja()" onfocus="this.select()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); aplicarCaja(); }">
+  <label class="field-label" for="caja-costo">Costo de la caja $</label>
+  <input type="number" inputmode="decimal" min="0" step="any" id="caja-costo" class="field-input mb-3" style="font-size:20px"
+    oninput="pintarCaja()" onfocus="this.select()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); aplicarCaja(); }">
+  <div id="caja-resultado" class="card !p-3 mb-3" style="display:none; background:var(--green-light)">
+    <p class="text-base font-bold" id="caja-unidad"></p>
+    <p class="text-sm font-semibold" id="caja-entran"></p>
+  </div>
+  <div id="caja-aviso-cajas" class="card !p-3 mb-3 text-sm" style="display:none; background:var(--amber-light); color:var(--amber-dark)">
+    <p id="caja-aviso-texto"></p>
+    <button type="button" id="caja-son" onclick="sonCajas()" class="mt-2 px-3 py-2 rounded-xl bg-white border font-semibold" style="border-color:var(--amber-dark)"></button>
+  </div>
+  <p id="caja-aviso-cara" class="card !p-3 mb-3 text-sm font-medium" style="display:none; background:var(--red-light); color:var(--red)"></p>
+  <button type="button" id="caja-usar" onclick="aplicarCaja()" class="btn-primario mb-2" style="background:var(--teal)">Usar este costo</button>
+</div>
 <?php endif; ?>
 
 <?php $this->endSection(); ?>
@@ -145,6 +173,7 @@ function quitarDeCompra(id) {
 
 function actualizarLinea(id, campo, valor) {
   compra[id][campo] = parseFloat(valor) || 0;
+  if (campo === 'costo') compra[id].costo_escrito = compra[id].factor === 1;
   document.getElementById('linea-' + id).textContent = dinero(compra[id].cantidad * compra[id].costo);
   document.getElementById('entran-' + id).textContent = textoEntran(compra[id]);
   document.getElementById('compra-total').textContent = dinero(totalCompra());
@@ -159,8 +188,104 @@ function costoBase(it) { return it.costo / it.factor; }
 function textoEntran(it) {
   const n = unidadesBase(it);
   let u = it.unidades[0].nombre.toLowerCase();
-  if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+  if (n !== 1) u = plural(u);
   return (n === 1 ? 'Va a entrar ' : 'Van a entrar ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
+}
+
+function plural(u) {
+  if (u === 'kg') return u;
+  return u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+}
+
+// ── Costo por caja: la factura trae lo de la caja y la línea se guarda por unidad ──
+let cajaId = null;
+
+function abrirCaja(id) {
+  const it = compra[id];
+  cajaId = id;
+  const base = it.unidades[0].nombre.toLowerCase();
+  const factores = (it.p.unidades || []).map(function (u) { return u.factor; })
+    .filter(function (f, i, todos) { return f > 1 && todos.indexOf(f) === i; });
+  document.getElementById('caja-nombre').textContent = it.p.nombre;
+  document.getElementById('caja-ayuda').textContent = 'Escribe lo que dice la factura y el sistema saca lo de cada ' + base + '.';
+  document.getElementById('caja-trae-label').textContent =
+    (['kg', 'galón', 'litro', 'metro', 'pie'].indexOf(base) >= 0 ? '¿Cuántos ' : '¿Cuántas ') + plural(base) + ' trae la caja?';
+  document.getElementById('caja-trae').value = factores.length === 1 ? factores[0] : '';
+  // Solo lo escrito a mano: el costo que trae el producto ya es por unidad y no se divide otra vez
+  document.getElementById('caja-costo').value = it.costo_escrito ? it.costo : '';
+  pintarCaja();
+  document.getElementById('caja-fondo').classList.add('visible');
+  abrirSheet('sheet-caja');
+  document.getElementById('caja-trae').focus({ preventScroll: true });
+}
+
+function cerrarCaja() {
+  document.getElementById('caja-fondo').classList.remove('visible');
+  cerrarSheet('sheet-caja');
+  document.activeElement.blur();
+}
+
+function calculoCaja() {
+  const it = compra[cajaId];
+  const trae = parseFloat(document.getElementById('caja-trae').value) || 0;
+  const costo = parseFloat(document.getElementById('caja-costo').value) || 0;
+  const r = { valido: false, trae: trae, texto: '', entran: '', avisoCajas: '', botonCajas: '', avisoCara: '' };
+  if (!it || !(trae > 1)) return r;
+
+  const base = it.unidades[0].nombre.toLowerCase();
+  const cant = it.cantidad;
+  const num = function (v) { return v.toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+  const unidades = function (n) { return num(n) + ' ' + (n === 1 ? base : plural(base)); };
+  const cajas = function (n) { return num(n) + (n === 1 ? ' caja' : ' cajas'); };
+
+  if (costo > 0) {
+    r.valido = true;
+    r.costo = Math.round(costo / trae * 1e10) / 1e10;
+    r.texto = 'Cada ' + base + ': cuesta $' + r.costo.toFixed(4);
+    r.entran = textoEntran(it) + ' = ' + cajas(Math.round(cant / trae * 100) / 100) + ' de ' + num(trae);
+    const ref = parseFloat(it.p.costo) || 0;
+    if (ref > 0 && r.costo < ref / 4) {
+      r.avisoCara = 'En el sistema, 1 ' + base + ' de este producto cuesta $' + ref.toFixed(2) + ': parece que aquí 1 ' + base
+        + ' ya es la caja completa. Si es así, no dividas: cierra esta ventana y pon cuántas cajas son en Cantidad.';
+    }
+  }
+  if (!r.avisoCara && cant > 0 && cant < trae) {
+    r.avisoCajas = 'Pusiste ' + unidades(cant) + ', menos de una caja.';
+    r.botonCajas = (cant === 1 ? 'Es ' : 'Son ') + cajas(cant) + ' (' + unidades(Math.round(cant * trae * 100) / 100) + ')';
+  }
+  return r;
+}
+
+function pintarCaja() {
+  const r = calculoCaja();
+  const ver = function (id, si) { document.getElementById(id).style.display = si ? 'block' : 'none'; };
+  ver('caja-resultado', r.valido);
+  ver('caja-aviso-cajas', r.avisoCajas);
+  ver('caja-aviso-cara', r.avisoCara);
+  document.getElementById('caja-unidad').textContent = r.texto;
+  document.getElementById('caja-entran').textContent = r.entran;
+  document.getElementById('caja-aviso-texto').textContent = r.avisoCajas;
+  document.getElementById('caja-son').textContent = r.botonCajas;
+  document.getElementById('caja-aviso-cara').textContent = r.avisoCara;
+  const usar = document.getElementById('caja-usar');
+  usar.disabled = !r.valido;
+  usar.style.opacity = r.valido ? '1' : '.5';
+}
+
+function sonCajas() {
+  const it = compra[cajaId];
+  it.cantidad = Math.round(it.cantidad * calculoCaja().trae * 100) / 100;
+  renderCompra();
+  pintarCaja();
+}
+
+function aplicarCaja() {
+  const r = calculoCaja();
+  if (!r.valido) return;
+  compra[cajaId].costo = r.costo;
+  compra[cajaId].costo_escrito = false;
+  renderCompra();
+  cerrarCaja();
 }
 
 /** Cambiar de unidad a caja: la cantidad escrita se mantiene y el costo pasa a ser el de lo elegido. */
@@ -210,6 +335,9 @@ function renderCompra() {
           '<input type="number" inputmode="decimal" min="0" step="any" class="field-input !py-2" value="' + it.costo + '" oninput="actualizarLinea(' + id + ', \'costo\', this.value)"></div>' +
         '<p class="font-mono text-sm font-semibold text-right pb-2" id="linea-' + id + '">' + dinero(it.cantidad * it.costo) + '</p>' +
       '</div>' +
+      (it.factor === 1
+        ? '<div class="grid grid-cols-3 gap-2 mt-1"><span></span><button type="button" onclick="abrirCaja(' + id + ')" class="col-span-2 justify-self-start text-xs font-semibold px-2 rounded-lg" style="min-height:28px; background:var(--amber-light); color:var(--amber-dark)">📦 ¿Es de la caja?</button></div>'
+        : '') +
       '<p class="text-base font-bold mt-2" style="color:var(--amber-dark)" id="entran-' + id + '">' + esc(textoEntran(it)) + '</p>' +
     '</div>';
   });
