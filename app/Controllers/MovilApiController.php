@@ -920,10 +920,28 @@ class MovilApiController extends BaseController
         );
         if (!$t) return $this->json(['error' => 'Traslado no encontrado.'], 404);
         $t['items'] = Db::all(
-            "SELECT d.producto_id, p.nombre, p.codigo, d.cantidad, d.cantidad_recibida
+            "SELECT d.producto_id, p.nombre, p.codigo, p.unidad_medida, d.cantidad, d.cantidad_recibida, d.presentacion, d.factor_presentacion
              FROM traslados_detalle d JOIN productos p ON p.producto_id = d.producto_id WHERE d.traslado_id = ? ORDER BY p.nombre",
             [$id]
         );
+        $unidades = [];
+        if ($t['items']) {
+            $ids = array_map(fn ($i) => (int) $i['producto_id'], $t['items']);
+            foreach (Db::all(
+                "SELECT producto_id, nombre, factor_conversion FROM productos_unidades
+                 WHERE producto_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY factor_conversion",
+                $ids
+            ) as $u) {
+                $unidades[(int) $u['producto_id']][] = ['nombre' => $u['nombre'], 'factor' => (float) $u['factor_conversion']];
+            }
+        }
+        foreach ($t['items'] as &$item) {
+            $item['factor_presentacion'] = (float) $item['factor_presentacion'];
+            $item['um']                  = \App\Libraries\ProductoService::abreviatura($item['unidad_medida']);
+            $item['unidades']            = $unidades[(int) $item['producto_id']] ?? [];
+            unset($item['unidad_medida']);
+        }
+        unset($item);
         $t['puede_cancelar'] = $t['estado'] === 'en_transito' && (Auth::can('traslados.crear') || Auth::can('traslados.aprobar'));
         return $this->json($t);
     }
@@ -945,11 +963,15 @@ class MovilApiController extends BaseController
         return $this->json(['success' => true]);
     }
 
-    /** POST /m/api/traslado {destino_id, notas, items[{producto_id, cantidad}]} — sale del depósito activo. */
+    /** POST /m/api/traslado {destino_id, notas, items[{producto_id, cantidad, pres_nombre?, pres_factor?}], confirmar_avisos?} — sale del depósito activo. */
     public function enviarTraslado()
     {
         if (!Auth::can('traslados.crear')) return $this->json(['error' => 'Sin permiso.'], 403);
         $data = $this->jsonInput();
+        if (empty($data['confirmar_avisos']) && is_array($data['items'] ?? null)) {
+            $avisos = TrasladoService::revisarEnvio($data['items'], (int) $this->depositoId(), (int) ($data['destino_id'] ?? 0));
+            if ($avisos) return $this->json(['error' => 'Revisa estas cantidades', 'avisos' => $avisos], 409);
+        }
         try {
             Db::begin();
             $id = TrasladoService::enviar(
@@ -966,7 +988,7 @@ class MovilApiController extends BaseController
         return $this->json(['success' => true, 'traslado_id' => $id]);
     }
 
-    /** POST /m/api/traslado/{id}/recibir {recibidas: {producto_id: cantidad}} — solo la sucursal destino. */
+    /** POST /m/api/traslado/{id}/recibir {recibidas: {producto_id: cantidad base}, confirmar_avisos?} — solo la sucursal destino. */
     public function recibirTraslado(int $id)
     {
         if (!Auth::can('traslados.crear') && !Auth::can('traslados.aprobar') && !Auth::can('traslados.recibir')) return $this->json(['error' => 'Sin permiso.'], 403);
@@ -976,9 +998,14 @@ class MovilApiController extends BaseController
         );
         if (!$esDestino) return $this->json(['error' => 'Este traslado no va hacia tu tienda.'], 403);
 
+        $data      = $this->jsonInput();
         $recibidas = [];
-        foreach ((array) ($this->jsonInput()['recibidas'] ?? []) as $productoId => $cantidad) {
+        foreach ((array) ($data['recibidas'] ?? []) as $productoId => $cantidad) {
             $recibidas[(int) $productoId] = (float) $cantidad;
+        }
+        if (empty($data['confirmar_avisos']) && TrasladoService::porRecibir($id, (int) $this->sucursalId())) {
+            $avisos = TrasladoService::revisarRecepcion($id, $recibidas);
+            if ($avisos) return $this->json(['error' => 'Revisa estas cantidades', 'avisos' => $avisos], 409);
         }
         try {
             Db::begin();

@@ -16,7 +16,7 @@
     <!-- Action bar -->
     <div class="flex items-center justify-between bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-2.5 mb-4">
         <div class="flex gap-2">
-            <button type="button" @click="saveTraslado()"
+            <button type="button" @click="saveTraslado()" :disabled="enviando"
                 class="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-500 text-white rounded-lg text-sm font-semibold hover:bg-sky-600 transition shadow-sm">
                 <i class="fas fa-paper-plane"></i> Enviar Mercancía
             </button>
@@ -130,6 +130,7 @@
                         <thead class="bg-gray-50">
                             <tr>
                                 <th class="px-4 py-3 text-left text-[10px] font-black text-gray-500 uppercase tracking-wider">Producto</th>
+                                <th class="px-4 py-3 text-center text-[10px] font-black text-gray-500 uppercase tracking-wider">Unidad</th>
                                 <th class="px-4 py-3 text-center text-[10px] font-black text-gray-500 uppercase tracking-wider">Cantidad</th>
                                 <th class="px-4 py-3 w-10"></th>
                             </tr>
@@ -141,15 +142,25 @@
                                         <div class="text-sm font-semibold text-gray-800" x-text="item.nombre"></div>
                                         <div class="text-xs text-gray-400" x-text="item.codigo"></div>
                                     </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <select :value="item.factor" @change="elegirUnidad(item, $event.target)"
+                                            class="text-xs py-1 bg-amber-50 rounded border-amber-200 focus:border-amber-400 focus:ring-0 font-semibold text-amber-800">
+                                            <template x-for="u in item.unidades" :key="u.factor">
+                                                <option :value="u.factor" :selected="u.factor === item.factor" x-text="u.nombre + (u.factor > 1 ? ' (' + u.factor + ')' : '')"></option>
+                                            </template>
+                                            <option value="otra">Caja / bulto de…</option>
+                                        </select>
+                                    </td>
                                     <td class="px-4 py-3">
                                         <div class="flex justify-center items-center gap-2">
                                             <button type="button" @click="item.cantidad > 1 ? item.cantidad-- : null"
                                                 class="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 text-sm">−</button>
-                                            <input type="number" x-model.number="item.cantidad"
+                                            <input type="number" step="any" min="0" x-model.number="item.cantidad"
                                                 class="w-16 text-center py-1.5 text-sm bg-gray-50 rounded-lg border border-gray-200 focus:border-sky-400 focus:ring-0 outline-none font-semibold">
                                             <button type="button" @click="item.cantidad++"
                                                 class="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 text-sm">+</button>
                                         </div>
+                                        <div class="text-sm font-bold text-center mt-1" :class="item.factor > 1 ? 'text-amber-700' : 'text-gray-600'" x-text="textoSalen(item)"></div>
                                     </td>
                                     <td class="px-4 py-3 text-right">
                                         <button type="button" @click="removeItem(index)"
@@ -161,7 +172,7 @@
                             </template>
                             <template x-if="items.length === 0">
                                 <tr>
-                                    <td colspan="3" class="px-4 py-12 text-center text-sm text-gray-400 italic">
+                                    <td colspan="4" class="px-4 py-12 text-center text-sm text-gray-400 italic">
                                         Busca y agrega productos para trasladar.
                                     </td>
                                 </tr>
@@ -194,8 +205,9 @@ function trasladoForm() {
         searchQuery: '',
         resultados: [],
         items: [],
+        enviando: false,
         traslado: {
-            origen_id: '',
+            origen_id: '<?= count($depositos_origen) === 1 ? (int) $depositos_origen[0]['deposito_id'] : '' ?>',
             destino_id: '',
             notas: ''
         },
@@ -212,13 +224,14 @@ function trasladoForm() {
         seleccionarProducto(p) {
             const existing = this.items.find(i => i.producto_id === p.producto_id);
             if (existing) {
-                existing.cantidad++;
+                existing.cantidad = (parseFloat(existing.cantidad) || 0) + 1;
                 // El último producto que se toca va arriba
                 const idx = this.items.indexOf(existing);
                 if (idx > 0) this.items.unshift(this.items.splice(idx, 1)[0]);
             } else {
                 // El último producto que entra queda de primero en la lista
-                this.items.unshift({ producto_id: p.producto_id, nombre: p.nombre, codigo: p.codigo, cantidad: 1 });
+                // Siempre se empieza por la unidad; el saco o la caja se elige
+                this.items.unshift({ producto_id: p.producto_id, nombre: p.nombre, codigo: p.codigo, cantidad: 1, factor: 1, unidades: this.unidadesDe(p) });
             }
             this.searchQuery = '';
             this.resultados = [];
@@ -226,27 +239,81 @@ function trasladoForm() {
         removeItem(index) {
             this.items.splice(index, 1);
         },
+        // La unidad base (factor 1) + saco, caja… (factor > 1) del producto
+        unidadesDe(p) {
+            const base = { und: 'Unidad', lb: 'Libra', kg: 'Kg', oz: 'Onza', gal: 'Galón', lt: 'Litro', m: 'Metro', pie: 'Pie', yd: 'Yarda', pulg: 'Pulgada' }[p.unidad_medida || 'und'] || 'Unidad';
+            const lista = [{ nombre: base, factor: 1 }];
+            (p.unidades || []).forEach(u => {
+                const f = parseFloat(u.factor_conversion ?? u.factor) || 0;
+                if (f > 1 && !lista.some(x => x.factor === f)) lista.push({ nombre: u.nombre, factor: f });
+            });
+            return lista.sort((a, b) => a.factor - b.factor);
+        },
+        unidadesBase(item) { return Math.round((parseFloat(item.cantidad) || 0) * item.factor * 100) / 100; },
+        textoSalen(item) {
+            const n = this.unidadesBase(item);
+            let u = item.unidades[0].nombre.toLowerCase();
+            if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+            return (n === 1 ? 'Va a salir ' : 'Van a salir ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
+        },
+        // Al cambiar de unidad la cantidad escrita se mantiene (1 → 1 saco)
+        async elegirUnidad(item, select) {
+            let factor = parseFloat(select.value) || 1;
+            if (select.value === 'otra') {
+                const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') ?? '').trim();
+                // "1,000" = mil; "12,5" = 12.5
+                factor = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
+                if (factor > 1 && !item.unidades.some(u => u.factor === factor)) {
+                    item.unidades = [...item.unidades, { nombre: 'Caja', factor: factor }].sort((a, b) => a.factor - b.factor);
+                }
+            }
+            if (factor >= 1) item.factor = factor;
+            // Cancelado o inválido: el selector vuelve a mostrar la que está puesta
+            this.$nextTick(() => { select.value = String(item.factor); });
+        },
         async saveTraslado() {
             if (!this.traslado.origen_id) return alert('Seleccione un depósito de origen');
             if (!this.traslado.destino_id) return alert('Seleccione un depósito de destino');
             if (this.traslado.origen_id == this.traslado.destino_id) return alert('Origen y destino deben ser diferentes');
             if (this.items.length === 0) return alert('Agregue al menos un producto');
-            if (!await Dialogo.confirmar('¿Desea realizar el envío de mercancía?', {ok: 'Sí, enviar'})) return;
+            if (this.items.some(i => !(this.unidadesBase(i) > 0))) return alert('Revise las cantidades: deben ser mayores que cero');
+            if (this.enviando) return;
+            this.enviando = true;
+            if (!await Dialogo.confirmar('¿Desea realizar el envío de mercancía?', {ok: 'Sí, enviar'})) { this.enviando = false; return; }
+            // El servidor recibe unidades base: 2 sacos de 250 → 500 unidades
+            const cuerpo = { ...this.traslado, items: this.items.map(i => ({
+                producto_id: i.producto_id,
+                cantidad: this.unidadesBase(i),
+                pres_factor: i.factor,
+                pres_nombre: i.factor > 1 ? i.unidades.find(u => u.factor === i.factor).nombre : ''
+            })) };
+            const enviar = () => fetch('/inventario/traslados/guardar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
+                body: JSON.stringify(cuerpo)
+            });
             try {
-                const response = await fetch('/inventario/traslados/guardar', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
-                    body: JSON.stringify({ ...this.traslado, items: this.items })
-                });
-                const res = await response.json();
+                let response = await enviar();
+                let res = await response.json();
+                if (response.status === 409 && res.avisos) {
+                    if (!await Dialogo.confirmar(res.avisos.map(a => '• ' + a).join('\n\n') + '\n\n¿Está bien así?',
+                        { titulo: res.error, ok: 'Sí, está bien', cancelar: 'Revisar' })) {
+                        this.enviando = false;
+                        return;
+                    }
+                    cuerpo.confirmar_avisos = true;
+                    response = await enviar();
+                    res = await response.json();
+                }
                 if (res.success) {
                     window.location.href = '/inventario/traslados';
-                } else {
-                    alert('Error: ' + res.error);
+                    return;
                 }
+                alert('Error: ' + res.error);
             } catch (error) {
                 alert('Ocurrió un error al guardar el traslado');
             }
+            this.enviando = false;
         }
     }
 }

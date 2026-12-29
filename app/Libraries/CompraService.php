@@ -68,8 +68,7 @@ final class CompraService
             if (!$p) continue;
             $anteriores = $historia[$productoId] ?? [];
             $unidad = mb_strtolower(ProductoService::UNIDADES_MEDIDA[ProductoService::unidadMedida($p['unidad_medida'])][0]);
-            $plural = $unidad . (preg_match('/[aeiou]$/u', $unidad) ? 's' : 'es');
-            if ($unidad === 'galón') $plural = 'galones';
+            $plural = ProductoService::plural($unidad);
 
             if (count($anteriores) >= 2) {
                 $normal = self::mediana(array_map(fn ($h) => (float) $h['cantidad'], $anteriores));

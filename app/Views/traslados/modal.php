@@ -60,6 +60,9 @@ $td     = 'px-3 py-2.5 border border-gray-200';
                 <td class="<?= $td ?> text-center font-mono text-xs font-semibold text-gray-700"><?= $it['ubicacion_origen'] !== '' ? esc($it['ubicacion_origen']) : '<span class="text-gray-300">—</span>' ?></td>
                 <td class="<?= $td ?> text-center font-mono text-xs font-semibold text-gray-700"><?= $it['ubicacion_destino'] !== '' ? esc($it['ubicacion_destino']) : '<span class="text-gray-300">—</span>' ?></td>
                 <td class="<?= $td ?> text-center font-bold"><?= $n($it['cantidad']) ?>
+                    <?php $f = (float) $it['factor_presentacion']; if ($f > 1): $veces = (float) $it['cantidad'] / $f; $pres = mb_strtolower((string) $it['presentacion']); ?>
+                    <span class="block text-[10px] font-normal text-gray-500"><?= $n($veces) ?> <?= esc(abs($veces - 1) < 0.001 || str_ends_with($pres, 's') ? $pres : \App\Libraries\ProductoService::plural($pres)) ?> de <?= $n($f) ?></span>
+                    <?php endif; ?>
                     <?php if ($t['estado'] === 'recibido' && (float) $it['cantidad_recibida'] != (float) $it['cantidad']): ?><span class="block text-[10px] font-normal text-amber-600">recibidas: <?= $n($it['cantidad_recibida']) ?></span><?php endif; ?>
                 </td>
             </tr>

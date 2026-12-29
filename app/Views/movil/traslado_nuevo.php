@@ -64,18 +64,44 @@ $this->extend('layouts/movil');
 <script src="/assets/js/escaner.js?v=1"></script>
 <script src="/assets/js/lector-teclado.js?v=2"></script>
 <script>
-const envio = {};   // producto_id → { p, cantidad }
+const envio = {};   // producto_id → { p, unidades, factor, cantidad } (cantidad de lo elegido)
+const NOMBRES_UM = { uds: 'Unidad', lb: 'Libra', kg: 'Kg', oz: 'Onza', gal: 'Galón', lt: 'Litro', m: 'Metro', pie: 'Pie', yd: 'Yarda', pulg: 'Pulgada' };
+
+// Lo que sale de verdad, en unidades del inventario
+function baseDe(cantidad, factor) { return Math.round(cantidad * factor * 100) / 100; }
+function unidadesBase(it) { return baseDe(it.cantidad, it.factor); }
+
+function textoSalen(it) {
+  const n = unidadesBase(it);
+  let u = it.unidades[0].nombre.toLowerCase();
+  if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+  return (n === 1 ? 'Va a salir ' : 'Van a salir ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
+}
+
+function textoHay(p) {
+  const d = desglose(p.existencia, p.unidades, p.um);
+  return numero(p.existencia) + (d ? ' (' + d + ')' : '');
+}
+
+/** Línea nueva: siempre se empieza por la unidad; el saco o la caja se elige. */
+function lineaNueva(p) {
+  const unidades = [{ nombre: NOMBRES_UM[p.um] || 'Unidad', factor: 1 }];
+  (p.unidades || []).forEach(function (u) {
+    if (u.factor > 1 && !unidades.some(function (x) { return x.factor === u.factor; })) unidades.push({ nombre: u.nombre, factor: u.factor });
+  });
+  return { p: p, unidades: unidades, factor: 1, cantidad: 0 };
+}
 
 const lista = new ListaProductos({
   contenedor: 'envio-resultados',
   filtros: function () { return { q: document.getElementById('envio-buscar').value.trim() }; },
   renderItem: function (p) {
     const sin = p.existencia <= 0;
-    const n = envio[p.producto_id] ? envio[p.producto_id].cantidad : 0;
+    const n = envio[p.producto_id] ? unidadesBase(envio[p.producto_id]) : 0;
     return '<button type="button" onclick="agregarEnvio(' + p.producto_id + ')" class="card flex gap-3 !p-3 text-left' + (sin ? ' opacity-50' : '') + '">' +
       htmlAvatarProducto(p, 'w-12 h-12') +
       '<div class="flex-1 min-w-0"><p class="text-sm font-medium truncate">' + esc(p.nombre) + '</p>' +
-      '<p class="text-xs" style="color:var(--ink-soft)">' + esc(p.codigo || '') + ' · ' + (sin ? 'Sin stock' : 'hay ' + numero(p.existencia)) +
+      '<p class="text-xs" style="color:var(--ink-soft)">' + esc(p.codigo || '') + ' · ' + (sin ? 'Sin stock' : 'hay ' + esc(textoHay(p))) +
       (n > 0 ? ' · <b style="color:var(--navy)">' + numero(n) + ' en el envío</b>' : '') + '</p></div>' +
       '<span class="self-center w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold text-white flex-shrink-0" style="background:var(--navy)">+</span></button>';
   },
@@ -84,9 +110,12 @@ const lista = new ListaProductos({
 function agregarEnvio(id) {
   const p = lista.get(id) || (envio[id] && envio[id].p);
   if (!p) return;
-  const actual = envio[id] ? envio[id].cantidad : 0;
-  if (actual + 1 > p.existencia) { toast('Solo hay ' + numero(p.existencia) + ' en existencia.', 'error'); return; }
-  envio[id] = { p: p, cantidad: actual + 1 };
+  const it = envio[id] || lineaNueva(p);
+  const cantidad = Math.round((it.cantidad + 1) * 100) / 100;
+  if (baseDe(cantidad, it.factor) > p.existencia) { toast('Solo hay ' + textoHay(p) + ' en existencia.', 'error'); return; }
+  it.p = p;
+  it.cantidad = cantidad;
+  envio[id] = it;
   refrescar();
 }
 
@@ -95,7 +124,13 @@ function fijarCantidadEnvio(id, valor) {
   if (!item) return;
   const n = parseFloat(valor);
   if (!(n > 0)) { delete envio[id]; }
-  else if (n > item.p.existencia) { toast('Solo hay ' + numero(item.p.existencia) + ' en existencia.', 'error'); item.cantidad = item.p.existencia; }
+  else if (baseDe(n, item.factor) > item.p.existencia) {
+    toast('Solo hay ' + textoHay(item.p) + ' en existencia.', 'error');
+    // Tope: sacos o cajas enteros si alcanza al menos uno; sueltos, todo lo que hay
+    const tope = item.p.existencia / item.factor;
+    item.cantidad = item.factor > 1 && tope >= 1 ? Math.floor(tope + 1e-6) : Math.floor(tope * 100 + 1e-6) / 100;
+    if (!(item.cantidad > 0)) delete envio[id];
+  }
   else { item.cantidad = n; }
   refrescar();
 }
@@ -105,9 +140,39 @@ function pasoEnvio(id, delta) {
   if (item) fijarCantidadEnvio(id, Math.round((item.cantidad + delta) * 100) / 100);
 }
 
+/** Mientras se escribe solo cambia el texto; el valor se fija (y se valida) al salir del campo. */
+function verSalen(id, valor) {
+  const it = envio[id];
+  if (it) document.getElementById('salen-' + id).textContent = textoSalen({ unidades: it.unidades, factor: it.factor, cantidad: parseFloat(valor) || 0 });
+}
+
+/** Cambiar de unidad: la cantidad escrita se mantiene (1 → 1 saco). */
+async function cambiarUnidadEnvio(id, select) {
+  const it = envio[id];
+  if (!it) return;
+  let factor = parseFloat(select.value) || 1;
+  if (select.value === 'otra') {
+    const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') || '').trim();
+    // "1,000" = mil; "12,5" = 12.5
+    factor = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
+    if (!(factor > 1)) { pintarItems(); return; }
+    if (!it.unidades.some(function (u) { return u.factor === factor; })) {
+      it.unidades.push({ nombre: 'Caja', factor: factor });
+      it.unidades.sort(function (a, b) { return a.factor - b.factor; });
+    }
+  }
+  if (baseDe(it.cantidad, factor) > it.p.existencia) {
+    toast('No alcanza: solo hay ' + textoHay(it.p) + ' en existencia.', 'error');
+    pintarItems();
+    return;
+  }
+  it.factor = factor;
+  refrescar();
+}
+
 function totales() {
   const ids = Object.keys(envio);
-  return { productos: ids.length, unidades: ids.reduce(function (s, id) { return s + envio[id].cantidad; }, 0) };
+  return { productos: ids.length, unidades: Math.round(ids.reduce(function (s, id) { return s + unidadesBase(envio[id]); }, 0) * 100) / 100 };
 }
 
 function refrescar() {
@@ -125,14 +190,25 @@ function pintarItems() {
   if (!ids.length) { verProductos(); return; }
   document.getElementById('envio-items').innerHTML = ids.map(function (id) {
     const it = envio[id];
-    return '<div class="card !p-3 flex items-center gap-3">' + htmlAvatarProducto(it.p, 'w-11 h-11') +
-      '<div class="flex-1 min-w-0"><p class="text-sm font-medium truncate">' + esc(it.p.nombre) + '</p>' +
-      '<p class="text-xs" style="color:var(--ink-soft)">Disponible ' + numero(it.p.existencia) + '</p>' +
-      '<button type="button" onclick="fijarCantidadEnvio(' + id + ', 0)" class="text-[11px] font-semibold mt-1" style="color:var(--red)">Quitar</button></div>' +
+    return '<div class="card !p-3">' +
+      '<div class="flex items-center gap-3 mb-2">' + htmlAvatarProducto(it.p, 'w-11 h-11') +
+        '<div class="flex-1 min-w-0"><p class="text-sm font-medium truncate">' + esc(it.p.nombre) + '</p>' +
+        '<p class="text-xs" style="color:var(--ink-soft)">Disponible ' + esc(textoHay(it.p)) + '</p></div>' +
+        '<button type="button" onclick="fijarCantidadEnvio(' + id + ', 0)" class="text-xs font-semibold flex-shrink-0" style="color:var(--red)">Quitar</button>' +
+      '</div>' +
       '<div class="flex items-center gap-1.5">' +
-      '<button type="button" onclick="pasoEnvio(' + id + ', -1)" class="w-9 h-9 rounded-full text-lg font-bold" style="background:var(--navy-light); color:var(--navy)">−</button>' +
-      '<input type="number" inputmode="decimal" step="0.01" min="0" value="' + it.cantidad + '" onchange="fijarCantidadEnvio(' + id + ', this.value)" class="field-input !px-1" style="width:58px; text-align:center">' +
-      '<button type="button" onclick="pasoEnvio(' + id + ', 1)" class="w-9 h-9 rounded-full text-lg font-bold text-white" style="background:var(--navy)">+</button></div></div>';
+        '<select class="field-input !py-2 flex-1 min-w-0" style="font-family:\'Inter\'" onchange="cambiarUnidadEnvio(' + id + ', this)">' +
+          it.unidades.map(function (u) {
+            return '<option value="' + u.factor + '"' + (u.factor === it.factor ? ' selected' : '') + '>' + esc(u.nombre) + (u.factor > 1 ? ' (' + numero(u.factor) + ')' : '') + '</option>';
+          }).join('') +
+          '<option value="otra">Caja / bulto de…</option>' +
+        '</select>' +
+        '<button type="button" onclick="pasoEnvio(' + id + ', -1)" class="w-9 h-9 rounded-full text-lg font-bold flex-shrink-0" style="background:var(--navy-light); color:var(--navy)">−</button>' +
+        '<input type="number" inputmode="decimal" step="0.01" min="0" value="' + it.cantidad + '" oninput="verSalen(' + id + ', this.value)" onchange="fijarCantidadEnvio(' + id + ', this.value)" class="field-input !px-1 flex-shrink-0" style="width:58px; text-align:center">' +
+        '<button type="button" onclick="pasoEnvio(' + id + ', 1)" class="w-9 h-9 rounded-full text-lg font-bold text-white flex-shrink-0" style="background:var(--navy)">+</button>' +
+      '</div>' +
+      '<p class="text-base font-bold mt-2" style="color:' + (it.factor > 1 ? 'var(--amber-dark)' : 'var(--ink)') + '" id="salen-' + id + '">' + esc(textoSalen(it)) + '</p>' +
+    '</div>';
   }).join('');
 }
 
@@ -159,13 +235,36 @@ async function confirmarEnvio() {
   const ids = Object.keys(envio);
   if (!ids.length) { toast('Agrega al menos un producto.', 'error'); return; }
   const boton = document.getElementById('btn-enviar');
+  if (boton.disabled) return;
   boton.disabled = true; boton.textContent = 'Enviando…';
   try {
-    await api('/m/api/traslado', { method: 'POST', body: {
+    const cuerpo = {
       destino_id: parseInt(document.getElementById('envio-destino').value, 10),
       notas: document.getElementById('envio-notas').value.trim(),
-      items: ids.map(function (id) { return { producto_id: parseInt(id, 10), cantidad: envio[id].cantidad }; }),
-    }});
+      // El servidor recibe unidades base: 2 sacos de 250 → 500 unidades
+      items: ids.map(function (id) {
+        const it = envio[id];
+        return {
+          producto_id: parseInt(id, 10),
+          cantidad: unidadesBase(it),
+          pres_factor: it.factor,
+          pres_nombre: it.factor > 1 ? it.unidades.find(function (u) { return u.factor === it.factor; }).nombre : '',
+        };
+      }),
+    };
+    try {
+      await api('/m/api/traslado', { method: 'POST', body: cuerpo });
+    } catch (e) {
+      if (!(e.data && e.data.avisos)) throw e;
+      const bien = await Dialogo.confirmar(e.data.avisos.map(function (a) { return '• ' + a; }).join('\n\n') + '\n\n¿Está bien así?',
+        { titulo: e.message, ok: 'Sí, está bien', cancelar: 'Revisar' });
+      if (!bien) {
+        boton.disabled = false; boton.textContent = 'Enviar traslado';
+        return;
+      }
+      cuerpo.confirmar_avisos = true;
+      await api('/m/api/traslado', { method: 'POST', body: cuerpo });
+    }
     toast('Traslado enviado.');
     try { sessionStorage.setItem('traslados_tab', 'enviados'); } catch (e) {}
     setTimeout(function () { location.href = '/m/traslados'; }, 600);

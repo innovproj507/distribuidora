@@ -12,7 +12,8 @@ namespace App\Libraries;
 final class TrasladoService
 {
     /**
-     * @param array $items [{producto_id, cantidad}]
+     * @param array $items [{producto_id, cantidad, pres_nombre?, pres_factor?}] cantidad en unidades base;
+     *                     pres_* solo recuerda la presentación en que se escribió
      * @param array $ctx   empresa_id, sucursal_id (el origen debe ser de esta sucursal)
      */
     public static function enviar(int $origenId, int $destinoId, array $items, string $notas, array $ctx): int
@@ -61,11 +62,163 @@ final class TrasladoService
                 throw new \RuntimeException("Stock insuficiente de \"{$inv['nombre']}\" en origen (hay " . (float) $inv['existencia'] . ').');
             }
 
-            Db::insert('traslados_detalle', ['traslado_id' => $trasladoId, 'producto_id' => $productoId, 'cantidad' => $cantidad]);
+            $factor = round((float) ($item['pres_factor'] ?? 1), 2);
+            $nombre = null;
+            if ($factor > 1) {
+                $nombre = mb_substr(trim((string) ($item['pres_nombre'] ?? '')), 0, 50) ?: 'Caja';
+            } else {
+                $factor = 1;
+            }
+
+            Db::insert('traslados_detalle', [
+                'traslado_id' => $trasladoId, 'producto_id' => $productoId, 'cantidad' => $cantidad,
+                'presentacion' => $nombre, 'factor_presentacion' => $factor,
+            ]);
             InventarioService::registrar((int) $inv['inventario_id'], 'traslado_salida', $cantidad, $trasladoId, 'traslados', "Traslado #{$trasladoId} hacia destino");
         }
 
         return $trasladoId;
+    }
+
+    /**
+     * Avisos antes de enviar: "1" suelto de un producto que viene en saco o caja suele ser 1 saco mal escrito.
+     * No bloquea; el llamador pide confirmar. No compara con traslados anteriores (ese historial está contaminado).
+     *
+     * @return string[]
+     */
+    public static function revisarEnvio(array $items, int $origenId, int $destinoId): array
+    {
+        $totales = [];
+        $enPresentacion = [];
+        foreach ($items as $item) {
+            $productoId = (int) ($item['producto_id'] ?? 0);
+            $cantidad   = (float) ($item['cantidad'] ?? 0);
+            if ($productoId <= 0 || $cantidad <= 0) continue;
+            $totales[$productoId] = ($totales[$productoId] ?? 0) + $cantidad;
+            if ((float) ($item['pres_factor'] ?? 1) > 1) $enPresentacion[$productoId] = true;
+        }
+        $totales = array_diff_key($totales, $enPresentacion);
+        if (!$totales) return [];
+
+        [$productos, $presentaciones] = self::datosAvisos(array_keys($totales));
+
+        $avisos = [];
+        foreach ($totales as $productoId => $cantidad) {
+            if (!isset($productos[$productoId])) continue;
+            $aviso = self::avisoSuelto($productos[$productoId], $presentaciones[$productoId] ?? [], round($cantidad, 2), 'enviar');
+            if ($aviso !== null) $avisos[] = $aviso;
+        }
+        return $avisos;
+    }
+
+    /** El traslado está en tránsito y es de la sucursal (origen o destino). */
+    public static function porRecibir(int $trasladoId, int $sucursalId): bool
+    {
+        return (bool) Db::value(
+            "SELECT 1 FROM traslados t
+             JOIN depositos do ON t.deposito_origen_id = do.deposito_id
+             JOIN depositos dd ON t.deposito_destino_id = dd.deposito_id
+             WHERE t.traslado_id = ? AND t.estado = 'en_transito' AND (do.sucursal_id = ? OR dd.sucursal_id = ?)",
+            [$trasladoId, $sucursalId, $sucursalId]
+        );
+    }
+
+    /**
+     * Avisos antes de recibir. El llamador debe comprobar antes porRecibir().
+     *
+     * @param array<int,float>|null $recibidas producto_id → cantidad base; una línea ausente se toma completa
+     * @return string[]
+     */
+    public static function revisarRecepcion(int $trasladoId, ?array $recibidas): array
+    {
+        $lineas = Db::all("SELECT producto_id, cantidad, factor_presentacion FROM traslados_detalle WHERE traslado_id = ?", [$trasladoId]);
+        if (!$lineas) return [];
+
+        [$productos, $presentaciones] = self::datosAvisos(array_values(array_unique(array_map(fn ($l) => (int) $l['producto_id'], $lineas))));
+
+        $avisos = [];
+        foreach ($lineas as $l) {
+            $productoId = (int) $l['producto_id'];
+            $p = $productos[$productoId] ?? null;
+            if (!$p) continue;
+            $enviada  = round((float) $l['cantidad'], 2);
+            $recibida = round(isset($recibidas[$productoId]) ? (float) $recibidas[$productoId] : $enviada, 2);
+            if ($recibida < 0) continue; // recibir() lo rechaza
+            $pres  = $presentaciones[$productoId] ?? [];
+            $aviso = null;
+
+            if (abs($recibida - $enviada) > 0.001 && ($recibida >= 2 * $enviada - 0.001 || $recibida <= $enviada / 2 + 0.001)) {
+                $aviso = "{$p['nombre']}: enviaron " . self::num($enviada) . ' ' . self::unidad($p, $enviada)
+                    . ' y pones ' . self::num($recibida) . '.';
+                if ($recibida > 0) {
+                    foreach ($pres as $u) {
+                        if (abs($enviada / $recibida - $u['factor']) < 0.001) {
+                            $nombre = mb_strtolower($u['nombre']);
+                            if (!str_ends_with($nombre, 's')) $nombre = ProductoService::plural($nombre);
+                            $aviso .= " ¿Contaste {$nombre} en vez de " . self::unidad($p, 2) . '?';
+                            break;
+                        }
+                    }
+                }
+            } elseif ((float) $l['factor_presentacion'] <= 1) {
+                $aviso = self::avisoSuelto($p, $pres, $recibida, 'recibir');
+            }
+
+            if ($aviso === null) continue;
+            if ($recibida < $enviada - 0.001) $aviso .= ' Lo que falta no vuelve solo a la tienda que lo envió.';
+            $avisos[] = $aviso;
+        }
+        return $avisos;
+    }
+
+    /** Productos y presentaciones (factor > 1, de mayor a menor) para armar los avisos. */
+    private static function datosAvisos(array $ids): array
+    {
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $productos = [];
+        foreach (Db::all("SELECT producto_id, nombre, unidad_medida FROM productos WHERE producto_id IN ({$marcas})", $ids) as $p) {
+            $productos[(int) $p['producto_id']] = $p;
+        }
+        $presentaciones = [];
+        foreach (Db::all(
+            "SELECT producto_id, nombre, factor_conversion FROM productos_unidades
+             WHERE producto_id IN ({$marcas}) AND factor_conversion > 1 ORDER BY factor_conversion DESC",
+            $ids
+        ) as $u) {
+            $presentaciones[(int) $u['producto_id']][] = ['nombre' => (string) $u['nombre'], 'factor' => (float) $u['factor_conversion']];
+        }
+        return [$productos, $presentaciones];
+    }
+
+    /** Cantidad entera y pequeña, sin presentación, de un producto que viene en bultos mayores. */
+    private static function avisoSuelto(array $producto, array $presentaciones, float $cantidad, string $verbo): ?string
+    {
+        if ($cantidad <= 0 || $cantidad > 5 || abs($cantidad - round($cantidad)) > 0.001) return null;
+        $mayor = $presentaciones[0] ?? null;
+        if (!$mayor || $mayor['factor'] <= $cantidad) return null;
+
+        $base   = ProductoService::UNIDADES_MEDIDA[ProductoService::unidadMedida($producto['unidad_medida'])][0];
+        $suelto = in_array($base, ['Unidad', 'Libra', 'Onza', 'Yarda', 'Pulgada'], true) ? 'suelta' : 'suelto';
+        if ($cantidad > 1) $suelto .= 's';
+        $n = self::num($cantidad);
+        $bulto = mb_strtolower($mayor['nombre']);
+        if ($cantidad > 1 && !str_ends_with($bulto, 's')) $bulto = ProductoService::plural($bulto);
+
+        return "{$producto['nombre']}: vas a {$verbo} {$n} " . self::unidad($producto, $cantidad) . " {$suelto}, no {$n} "
+            . $bulto
+            . ' (' . self::num($mayor['factor'] * $cantidad) . ' ' . self::unidad($producto, $mayor['factor'] * $cantidad) . ').';
+    }
+
+    /** Nombre de la unidad de venta del producto, en singular o plural según la cantidad. */
+    private static function unidad(array $producto, float $cantidad): string
+    {
+        $unidad = mb_strtolower(ProductoService::UNIDADES_MEDIDA[ProductoService::unidadMedida($producto['unidad_medida'])][0]);
+        return abs($cantidad - 1) < 0.001 ? $unidad : ProductoService::plural($unidad);
+    }
+
+    private static function num(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 2, '.', ','), '0'), '.');
     }
 
     /** Cancela un traslado en tránsito: lo enviado vuelve al stock del depósito de origen. */

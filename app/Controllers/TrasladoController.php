@@ -85,7 +85,7 @@ class TrasladoController extends BaseController
             return $this->response->setStatusCode(404)->setBody('Traslado no encontrado.');
         }
         $items = Db::all(
-            "SELECT d.cantidad, d.cantidad_recibida, p.producto_id, p.codigo, p.nombre,
+            "SELECT d.cantidad, d.cantidad_recibida, d.presentacion, d.factor_presentacion, p.producto_id, p.codigo, p.nombre,
                     COALESCE(io.ubicacion, '') AS ubicacion_origen, COALESCE(id_.ubicacion, '') AS ubicacion_destino
              FROM traslados_detalle d
              JOIN productos p ON p.producto_id = d.producto_id
@@ -112,10 +112,17 @@ class TrasladoController extends BaseController
         ]);
     }
 
-    /** POST JSON {origen_id, destino_id, notas, items[{producto_id, cantidad}]} */
+    /** POST JSON {origen_id, destino_id, notas, items[{producto_id, cantidad, pres_nombre?, pres_factor?}], confirmar_avisos?} */
     public function guardar()
     {
         $data = $this->jsonInput();
+
+        if (empty($data['confirmar_avisos']) && is_array($data['items'] ?? null)) {
+            $avisos = TrasladoService::revisarEnvio($data['items'], (int) ($data['origen_id'] ?? 0), (int) ($data['destino_id'] ?? 0));
+            if ($avisos) {
+                return $this->json(['error' => 'Revisa estas cantidades', 'avisos' => $avisos], 409);
+            }
+        }
 
         try {
             Db::begin();
@@ -153,19 +160,34 @@ class TrasladoController extends BaseController
         return $this->json(['success' => true]);
     }
 
-    /** POST — recibe en el destino lo que salió del origen. */
+    /** POST JSON {recibidas?: {producto_id: cantidad base}, confirmar_avisos?} — sin recibidas = todo lo enviado. */
     public function recibir(int $id)
     {
+        $data      = $this->jsonInput();
+        $recibidas = null;
+        if (is_array($data['recibidas'] ?? null)) {
+            $recibidas = [];
+            foreach ($data['recibidas'] as $productoId => $cantidad) {
+                $recibidas[(int) $productoId] = (float) $cantidad;
+            }
+        }
+        if (empty($data['confirmar_avisos']) && TrasladoService::porRecibir($id, (int) $this->sucursalId())) {
+            $avisos = TrasladoService::revisarRecepcion($id, $recibidas);
+            if ($avisos) {
+                return $this->json(['error' => 'Revisa estas cantidades', 'avisos' => $avisos], 409);
+            }
+        }
+
         try {
             Db::begin();
-            TrasladoService::recibir($id, ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()]);
+            TrasladoService::recibir($id, ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()], $recibidas);
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();
             return $this->json(['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo recibir el traslado.'], 422);
         }
 
-        AuditService::log('inventario.traslado', "Traslado #{$id} recibido", $id, 'traslado', [], $this->empresaId());
+        AuditService::log('inventario.traslado', "Traslado #{$id} recibido", $id, 'traslado', $recibidas === null ? [] : ['recibidas' => $recibidas], $this->empresaId());
         return $this->json(['success' => true]);
     }
 }

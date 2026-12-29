@@ -44,6 +44,13 @@ final class ProductoService
         return isset(self::UNIDADES_MEDIDA[$valor]) ? $valor : 'und';
     }
 
+    /** Plural de un nombre en minúsculas: unidad → unidades, saco → sacos, galón → galones. */
+    public static function plural(string $nombre): string
+    {
+        if ($nombre === 'galón') return 'galones';
+        return $nombre . (preg_match('/[aeiou]$/u', $nombre) ? 's' : 'es');
+    }
+
     /**
      * Reparte una cantidad en unidades base entre las presentaciones, de mayor a menor, sin mostrar
      * las que no alcanzan: 300 huevos (bandeja 30, caja 360) → "10 bandejas"; 290 → "9 bandejas y 20 unidades";

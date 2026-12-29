@@ -54,7 +54,7 @@
 </div>
 
 <!-- Tabla -->
-<div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden" x-data="trasladosList()">
+<div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
 
     <div class="px-5 py-3.5 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between">
         <span class="text-xs font-medium text-gray-500">Ordenado por más reciente</span>
@@ -137,7 +137,7 @@
                             <i class="fas fa-eye text-xs"></i>
                         </button>
                         <?php if ($t['estado'] === 'en_transito'): ?>
-                        <button @click="recibirTraslado(<?= $t['traslado_id'] ?>)"
+                        <button type="button" onclick="abrirRecepcion(<?= (int) $t['traslado_id'] ?>)"
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition shadow-sm shadow-emerald-500/30">
                             <i class="fas fa-check"></i> Confirmar
                         </button>
@@ -199,6 +199,47 @@
         <div id="traslado-modal-contenido"></div>
     </div>
 </div>
+
+<!-- Ventana: contar y recibir -->
+<div x-data="recepcionTraslado()" @recibir-traslado.window="abrir($event.detail)" @keydown.escape.window="cerrar()">
+    <div x-show="abierto" x-cloak style="display:none" class="fixed inset-0 bg-black/45 z-50 overflow-y-auto p-4 sm:p-8" @click.self="cerrar()">
+        <div class="relative mx-auto bg-white rounded-2xl shadow-2xl w-full max-w-3xl">
+            <div class="px-6 pt-5 pb-3 border-b border-gray-100">
+                <h2 class="text-xl font-bold text-gray-900">Contar y recibir <span x-text="numero"></span></h2>
+                <p class="text-sm text-gray-500 mt-0.5" x-text="ruta"></p>
+                <p class="text-xs text-gray-400 mt-1">Escriba la cantidad exacta que llegó, aunque sea mayor o menor a la enviada: la diferencia queda registrada.</p>
+            </div>
+            <div class="px-6 py-2 divide-y divide-gray-100">
+                <template x-for="(l, k) in lineas" :key="id + '-' + k">
+                    <div class="py-3">
+                        <div class="text-sm font-semibold text-gray-800" x-text="l.nombre"></div>
+                        <div class="text-xs text-gray-500 mb-2" x-text="l.texto"></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select @change="elegirUnidad(l, $event.target)"
+                                class="text-xs py-1.5 bg-amber-50 rounded border-amber-200 focus:border-amber-400 focus:ring-0 font-semibold text-amber-800">
+                                <template x-for="u in l.unidades" :key="u.factor">
+                                    <option :value="u.factor" :selected="u.factor === l.factor" x-text="u.nombre + (u.factor > 1 ? ' (' + u.factor + ')' : '')"></option>
+                                </template>
+                                <option value="otra">Caja / bulto de…</option>
+                            </select>
+                            <input type="number" step="any" min="0" x-model="l.valor"
+                                class="w-24 text-right py-1.5 text-sm bg-gray-50 rounded-lg border border-gray-200 focus:border-sky-400 focus:ring-0 outline-none font-semibold">
+                            <span class="text-sm font-bold" :class="recibida(l) !== l.enviada ? 'text-red-600' : 'text-amber-700'" x-text="textoEntran(l)"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <p class="px-6 pb-3 text-xs text-gray-500 whitespace-pre-line" x-show="notas" x-text="notas"></p>
+            <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50/70 rounded-b-2xl">
+                <button type="button" @click="cerrar()" class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-white">Cerrar</button>
+                <button type="button" @click="confirmar()" :disabled="enviando"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-bold hover:bg-emerald-600 disabled:opacity-50">
+                    <i class="fas fa-check"></i> Confirmar recepción
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 <?php $this->endSection(); ?>
 
 <?php $this->section('extra_js'); ?>
@@ -252,22 +293,147 @@
         });
     }
 
-    /* ── Alpine: confirmar recepción ── */
-    function trasladosList() {
+    /* ── Contar y recibir (misma lógica que la app del celular) ── */
+    // Global y sin depender de la tabla: la búsqueda en vivo la reemplaza
+    function abrirRecepcion(id) { window.dispatchEvent(new CustomEvent('recibir-traslado', { detail: id })); }
+
+    function recepcionTraslado() {
+        const NOMBRES_UM = { uds: 'Unidad', lb: 'Libra', kg: 'Kg', oz: 'Onza', gal: 'Galón', lt: 'Litro', m: 'Metro', pie: 'Pie', yd: 'Yarda', pulg: 'Pulgada' };
+        const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+        const plural = (nombre, n) => {
+            const u = String(nombre).toLowerCase();
+            if (n === 1 || u === 'kg' || /s$/.test(u)) return u;
+            return u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+        };
+        const cantidad = (n, base) => num(n) + ' ' + plural(base, Number(n));
+        // La cantidad base en la presentación de ese factor, o null si no sale exacta con 2 decimales
+        const enFactor = (base, factor) => {
+            const q = Math.round(base / factor * 100) / 100;
+            return Math.abs(q * factor - base) < 0.001 ? q : null;
+        };
+        // "2 sacos y 20 lb" (como desglose() de la app)
+        const desglose = (total, pres, um) => {
+            let resto = Math.round(total * 100) / 100;
+            const lista = (pres || []).filter(p => p.factor > 1).sort((a, b) => b.factor - a.factor);
+            if (!lista.length || resto < lista[lista.length - 1].factor) return '';
+            const partes = [];
+            lista.forEach(p => {
+                const n = Math.floor((resto + 0.0001) / p.factor);
+                if (n > 0) {
+                    partes.push(n + ' ' + plural(p.nombre, n));
+                    resto = Math.round((resto - n * p.factor) * 100) / 100;
+                }
+            });
+            if (resto > 0) partes.push(num(resto) + ' ' + (!um || um === 'uds' ? plural('unidad', resto) : um));
+            const ultimo = partes.pop();
+            return partes.length ? partes.join(', ') + ' y ' + ultimo : ultimo;
+        };
+
+        function linea(i) {
+            const enviada = Number(i.cantidad);
+            const f = Number(i.factor_presentacion) || 1;
+            const base = NOMBRES_UM[i.um] || 'Unidad';
+            const unidades = [{ nombre: base, factor: 1 }];
+            // La presentación con que se envió va primero: si ya no existe en el producto, se sigue ofreciendo
+            (f > 1 ? [{ nombre: i.presentacion || 'Caja', factor: f }] : []).concat(i.unidades || []).forEach(u => {
+                if (u.factor > 1 && !unidades.some(x => x.factor === u.factor)) unidades.push({ nombre: u.nombre, factor: u.factor });
+            });
+            unidades.sort((a, b) => a.factor - b.factor);
+            let texto;
+            if (f > 1) {
+                const veces = Math.round(enviada / f * 100) / 100;
+                texto = 'Enviaron ' + num(veces) + ' ' + plural(i.presentacion || 'Caja', veces) + ' de ' + num(f) + ' = ' + cantidad(enviada, base);
+            } else {
+                const d = desglose(enviada, i.unidades, i.um);
+                texto = 'Enviaron ' + cantidad(enviada, base) + (d ? ' (' + d + ')' : '');
+            }
+            const q = f > 1 ? enFactor(enviada, f) : null;
+            return { producto_id: i.producto_id, nombre: i.nombre, texto, enviada, unidades,
+                     factor: q === null ? 1 : f, valor: String(q === null ? enviada : q) };
+        }
+
         return {
-            async recibirTraslado(id) {
-                if (!await Dialogo.confirmar('¿Confirmar recepción? El stock se actualizará en el depósito de destino.')) return;
+            abierto: false,
+            enviando: false,
+            id: 0,
+            numero: '',
+            ruta: '',
+            notas: '',
+            lineas: [],
+            async abrir(id) {
                 try {
-                    const response = await fetch(`/inventario/traslados/${id}/recibir`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' }
-                    });
-                    const res = await response.json();
-                    if (res.success) { window.location.reload(); }
-                    else { alert('Error: ' + res.error); }
+                    const r = await fetch('/m/api/traslado/' + encodeURIComponent(id), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                    const t = await r.json();
+                    if (!r.ok || t.error) return alert(t.error || 'No se pudo cargar el traslado');
+                    if (t.estado !== 'en_transito') return alert('Este traslado no está en tránsito o ya fue recibido.');
+                    this.id = t.traslado_id;
+                    this.numero = t.numero;
+                    this.ruta = t.origen_sucursal + ' → ' + t.destino_sucursal;
+                    this.notas = t.notas || '';
+                    this.lineas = t.items.map(linea);
+                    this.enviando = false;
+                    this.abierto = true;
+                } catch (e) { alert('No se pudo cargar el traslado'); }
+            },
+            cerrar() { if (!this.enviando) this.abierto = false; },
+            // En unidades base; sin tocar la línea sale exactamente lo enviado
+            recibida(l) {
+                const n = Math.round((parseFloat(l.valor) || 0) * l.factor * 100) / 100;
+                return Math.abs(n - l.enviada) < 0.005 ? l.enviada : n;
+            },
+            textoEntran(l) {
+                const n = this.recibida(l);
+                const dif = Math.round((n - l.enviada) * 100) / 100;
+                return (n === 1 ? 'Va a entrar ' : 'Van a entrar ') + cantidad(n, l.unidades[0].nombre)
+                    + (dif !== 0 ? ' · ' + num(Math.abs(dif)) + (dif > 0 ? ' de más' : ' menos') + ' de lo enviado' : '');
+            },
+            // Cambiar de unidad convierte lo escrito si sale exacto; si no, se conserva el número
+            async elegirUnidad(l, select) {
+                let factor = parseFloat(select.value) || 1;
+                if (select.value === 'otra') {
+                    const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') ?? '').trim();
+                    // "1,000" = mil; "12,5" = 12.5
+                    factor = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
+                    if (factor > 1 && !l.unidades.some(u => u.factor === factor)) {
+                        l.unidades = [...l.unidades, { nombre: 'Caja', factor: factor }].sort((a, b) => a.factor - b.factor);
+                    }
+                }
+                if (factor >= 1) {
+                    const q = l.valor === '' ? null : enFactor(this.recibida(l), factor);
+                    if (q !== null) l.valor = String(q);
+                    l.factor = factor;
+                }
+                this.$nextTick(() => { select.value = String(l.factor); });
+            },
+            async confirmar() {
+                if (this.enviando) return;
+                this.enviando = true;
+                const cuerpo = { recibidas: {} };
+                this.lineas.forEach(l => { cuerpo.recibidas[l.producto_id] = this.recibida(l); });
+                const enviar = () => fetch(`/inventario/traslados/${this.id}/recibir`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
+                    body: JSON.stringify(cuerpo)
+                });
+                try {
+                    let response = await enviar();
+                    let res = await response.json();
+                    if (response.status === 409 && res.avisos) {
+                        if (!await Dialogo.confirmar(res.avisos.map(a => '• ' + a).join('\n\n') + '\n\n¿Está bien así?',
+                            { titulo: res.error, ok: 'Sí, está bien', cancelar: 'Revisar' })) {
+                            this.enviando = false;
+                            return;
+                        }
+                        cuerpo.confirmar_avisos = true;
+                        response = await enviar();
+                        res = await response.json();
+                    }
+                    if (res.success) { window.location.reload(); return; }
+                    alert('Error: ' + res.error);
                 } catch (error) {
                     alert('Ocurrió un error al procesar la recepción');
                 }
+                this.enviando = false;
             }
         };
     }
