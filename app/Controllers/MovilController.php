@@ -311,14 +311,20 @@ class MovilController extends BaseController
                 $this->error($e->getMessage());
                 return redirect()->to("/m/productos/{$id}/editar")->withInput();
             }
-            Db::begin();
-            \App\Libraries\ProductoService::actualizar($id, (int) $this->empresaId(), $datos, []);
-            if ($inventarioId = \App\Libraries\InventarioService::inventarioId($id, $this->depositoId())) {
-                $inv = ['ubicacion' => $post('ubicacion') ?: null];
-                if (!empty($p['controla_vencimiento'])) $inv['fecha_vencimiento'] = $vence;
-                Db::update('inventario', $inv, ['inventario_id' => $inventarioId]);
+            try {
+                Db::begin();
+                \App\Libraries\ProductoService::actualizar($id, (int) $this->empresaId(), $datos, []);
+                if ($inventarioId = \App\Libraries\InventarioService::inventarioId($id, $this->depositoId())) {
+                    $inv = ['ubicacion' => $post('ubicacion') ?: null];
+                    if (!empty($p['controla_vencimiento'])) $inv['fecha_vencimiento'] = $vence;
+                    Db::update('inventario', $inv, ['inventario_id' => $inventarioId]);
+                }
+                Db::commit();
+            } catch (\DomainException $e) {
+                Db::rollback();
+                $this->error($e->getMessage());
+                return redirect()->to("/m/productos/{$id}/editar")->withInput();
             }
-            Db::commit();
             \App\Libraries\AuditService::log('productos.editar', "Producto actualizado desde móvil (básico): {$p['nombre']} → {$datos['nombre']}", $id, 'producto', [], $this->empresaId());
             $this->success('Producto actualizado.');
             return redirect()->to("/m/productos/{$id}");

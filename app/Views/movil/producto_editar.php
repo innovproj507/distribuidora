@@ -12,7 +12,8 @@ $v  = fn (string $campo, $def = '') => old($campo, $def);
 
   <div class="card mb-4">
     <label class="field-label">Nombre *</label>
-    <input class="field-input mb-3" style="font-family:'Inter'" name="nombre" required maxlength="200" value="<?= esc($v('nombre', $p['nombre']), 'attr') ?>">
+    <input class="field-input mb-1" style="font-family:'Inter'" name="nombre" required maxlength="200" value="<?= esc($v('nombre', $p['nombre']), 'attr') ?>">
+    <p class="text-[11px] mb-3" style="color:var(--ink-soft)">Corrige el nombre si está mal escrito. Para un producto distinto, crea uno nuevo; si está repetido, márcalo Inactivo.</p>
 
     <?php if ($completo): ?>
     <div class="grid grid-cols-2 gap-2">

@@ -59,6 +59,7 @@ $label = 'block text-sm font-semibold text-gray-600 mb-1';
                 <div class="sm:col-span-2">
                     <label class="<?= $label ?>">Nombre *</label>
                     <input type="text" name="nombre" value="<?= esc($producto->nombre) ?>" required class="<?= $campo ?> text-base font-semibold">
+                    <p class="text-xs text-gray-400 mt-1">Corrige el nombre si está mal escrito. Para un producto distinto, crea uno nuevo; si está repetido, márcalo Inactivo.</p>
                 </div>
                 <div>
                     <label class="<?= $label ?>">Código *</label>

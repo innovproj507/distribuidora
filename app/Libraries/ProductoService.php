@@ -144,6 +144,65 @@ final class ProductoService
     }
 
     /**
+     * ¿El nombre nuevo sigue siendo el mismo producto? Sirve para que no se reutilice uno para otro.
+     */
+    public static function esElMismo(string $antes, string $despues): bool
+    {
+        $na = self::normalizarNombre($antes);
+        $nb = self::normalizarNombre($despues);
+        $palabras = fn (string $n): array => array_values(preg_grep('/^[a-z]{3,}$/', explode(' ', $n)));
+        $pa = $palabras($na);
+        $pb = $palabras($nb);
+        // Sin palabras: solo si quedan iguales, o si el anterior estaba mal nombrado
+        if (!$pa || !$pb) return $na === $nb || !$pa;
+
+        foreach ($pa as $a) {
+            foreach ($pb as $b) {
+                if ($a === $b) return true;
+                [$corta, $larga] = strlen($a) <= strlen($b) ? [$a, $b] : [$b, $a];
+                $margen = strlen($larga) >= 8 ? 2 : (strlen($larga) >= 5 ? 1 : 0);
+                if ($margen && levenshtein($a, $b) <= $margen) return true;
+                if (strlen($corta) >= 4 && str_contains($larga, $corta)) return true;
+            }
+        }
+
+        // Letras seguidas en el orden original: "Bayrum" y "Bay rum"
+        $letras = fn (string $n): string => preg_replace('/[^a-z]/', '', strtr(mb_strtolower($n), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n', 'à' => 'a', 'è' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u']));
+        $la = $letras($antes);
+        $lb = $letras($despues);
+        return strlen($la) >= 6 && strlen($lb) >= 6 && substr($la, 0, 6) === substr($lb, 0, 6);
+    }
+
+    /** Un nombre necesita al menos 2 letras ("A" no es un producto). */
+    private static function exigirNombreCompleto(string $nombre): void
+    {
+        if (preg_match_all('/\p{L}/u', $nombre) < 2) {
+            throw new \DomainException('Escribe el nombre completo del producto. Si está repetido o ya no se usa, márcalo como Inactivo en lugar de borrarle el nombre.');
+        }
+    }
+
+    /** Un producto con historial no se convierte en otro (heredaría su existencia y sus ventas). */
+    private static function validarNombre(array $actual, string $nuevo): void
+    {
+        self::exigirNombreCompleto($nuevo);
+        $antes = trim((string) $actual['nombre']);
+        if (self::esElMismo($antes, $nuevo) || Auth::rol() === 'superadmin') return;
+
+        $id = (int) $actual['producto_id'];
+        $conHistorial = Db::value(
+            "SELECT EXISTS(SELECT 1 FROM inventario_movimientos m JOIN inventario i ON m.inventario_id = i.inventario_id WHERE i.producto_id = ?)
+                 OR EXISTS(SELECT 1 FROM ventas_detalle WHERE producto_id = ?)
+                 OR EXISTS(SELECT 1 FROM compras_detalle WHERE producto_id = ?)
+                 OR EXISTS(SELECT 1 FROM cotizaciones_detalle WHERE producto_id = ?)
+                 OR EXISTS(SELECT 1 FROM traslados_detalle WHERE producto_id = ?)",
+            [$id, $id, $id, $id, $id]
+        );
+        if ($conHistorial) {
+            throw new \DomainException("\"{$antes}\" ya tiene ventas, compras o movimientos y no se puede convertir en \"{$nuevo}\", porque el nuevo se quedaría con su existencia y su historial. Crea \"{$nuevo}\" como producto nuevo y marca este como Inactivo si ya no se usa. Si es el mismo producto, pídele al administrador que le cambie el nombre.");
+        }
+    }
+
+    /**
      * Productos activos con un nombre igual o muy parecido, para no crear repetidos. Primero el más
      * parecido y, a igualdad, el que más se vende en la tienda. Traen lo necesario para agregarlos a una compra.
      */
@@ -230,6 +289,7 @@ final class ProductoService
         if (self::codigoEnUso($empresaId, $datos['codigo'])) {
             throw new \DomainException("Ya existe un producto con el código: {$datos['codigo']}");
         }
+        self::exigirNombreCompleto((string) ($datos['nombre'] ?? ''));
         self::validarBarras($empresaId, $datos, null);
         $datos['itbms'] = 0; // ningún producto lleva ITBMS
         $datos['unidad_medida'] = self::unidadMedida($datos['unidad_medida'] ?? 'und');
@@ -290,6 +350,12 @@ final class ProductoService
         if (($datos['codigo'] ?? $actual['codigo']) !== $actual['codigo'] && self::codigoEnUso($empresaId, $datos['codigo'], $productoId)) {
             throw new \DomainException("Ya existe un producto con el código: {$datos['codigo']}");
         }
+        $antes    = trim((string) $actual['nombre']);
+        $nuevo    = array_key_exists('nombre', $datos) ? trim((string) $datos['nombre']) : $antes;
+        $renombra = $nuevo !== $antes;
+        if ($renombra) {
+            self::validarNombre($actual, $nuevo);
+        }
         self::validarBarras($empresaId, $datos, $productoId);
         if (empty($datos['imagen_principal'])) {
             unset($datos['imagen_principal']);
@@ -306,6 +372,9 @@ final class ProductoService
         Db::update('productos', array_intersect_key($datos, array_flip(self::CAMPOS)) + [
             'fecha_modificacion' => date('Y-m-d H:i:s'),
         ], ['producto_id' => $productoId]);
+        if ($renombra) {
+            AuditService::log('productos.renombrar', "Nombre cambiado: «{$antes}» → «{$nuevo}»", $productoId, 'producto', [], $empresaId);
+        }
 
         // Las ventas toman el costo del inventario de la tienda
         if ($costoNuevo !== null && $sucursalId && abs($costoNuevo - PrecioTienda::costo($productoId, $sucursalId)) > 0.00001) {
