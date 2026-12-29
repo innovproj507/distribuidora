@@ -455,6 +455,13 @@ class ProductoController extends BaseController
         return redirect()->to('/inventario');
     }
 
+    /** GET ?nombre= → {productos}: los que ya existen con un nombre parecido. */
+    public function parecidos()
+    {
+        $nombre = (string) ($this->request->getGet('nombre') ?? '');
+        return $this->json(['productos' => ProductoService::parecidos(mb_substr($nombre, 0, 200), (int) $this->empresaId(), (int) $this->sucursalId())]);
+    }
+
     /** GET ?categoria_id= → {codigo, prefijo}: siguiente código libre para esa categoría. */
     public function siguienteCodigo()
     {

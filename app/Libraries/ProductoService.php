@@ -80,6 +80,119 @@ final class ProductoService
         return $partes ? implode(', ', $partes) . ' y ' . $ultimo : $ultimo;
     }
 
+    /** Palabras de empaque o de relleno que no distinguen un producto de otro. */
+    private const PALABRAS_VACIAS = [
+        'caja', 'cajas', 'cajita', 'cajitas', 'x', 'bulto', 'bultos', 'saco', 'sacos', 'paquete', 'paquetes',
+        'unidad', 'unidades', 'und', 'docena', 'docenas', 'tira', 'tiras', 'bolsa', 'bolsas', 'de', 'la', 'el', 'en', 'por', 'lb', 'lbs',
+    ];
+
+    /** Nombre reducido a lo que identifica al producto: "Arroz 5 Libras (saco)" → "5lb arroz". */
+    public static function normalizarNombre(string $nombre): string
+    {
+        $t = strtr(mb_strtolower($nombre), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n', 'à' => 'a', 'è' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u']);
+        $t = preg_replace('/\([^)]*\)/', ' ', $t);
+        $t = preg_replace('/(\d),(\d)/', '$1.$2', $t);
+        // "12x400" y "x12" → números sueltos
+        $t = preg_replace(['/(?<=\d)\s*x\s*(?=\d)/', '/\bx(?=\d)/'], ' ', $t);
+        // "400 gr" → "400g", "2 litros" → "2l"
+        $t = preg_replace_callback(
+            '/(\d+(?:\.\d+)?)\s*(libras|libra|litros|litro|lbs|lb|lts|lt|grs|gr|ml|oz|kgs|kg|g|l)(?![a-z])/',
+            fn (array $m): string => $m[1] . match ($m[2]) {
+                'gr', 'grs', 'g' => 'g',
+                'lb', 'lbs', 'libra', 'libras' => 'lb',
+                'l', 'lt', 'lts', 'litro', 'litros' => 'l',
+                'kg', 'kgs' => 'kg',
+                default => $m[2],
+            },
+            $t
+        );
+        // Solo letras y números; el punto decimal y la barra (1/4, R/A) se conservan
+        $t = preg_replace(['/[^a-z0-9.\/]+/', '/\.(?!\d)|(?<!\d)\./', '/(?<![a-z0-9])\/|\/(?![a-z0-9])/'], ' ', $t);
+
+        $palabras = [];
+        foreach (preg_split('/\s+/', $t, -1, PREG_SPLIT_NO_EMPTY) as $w) {
+            if (in_array($w, self::PALABRAS_VACIAS, true)) continue;
+            if (strlen($w) > 4 && preg_match('/^[a-z]+s$/', $w)) $w = substr($w, 0, -1);
+            $palabras[] = $w;
+        }
+        sort($palabras, SORT_STRING);
+        return implode(' ', $palabras);
+    }
+
+    /** Parecido entre dos nombres ya normalizados (0 = no se parecen; 100 o más = iguales). */
+    public static function parecido(string $a, string $b): float
+    {
+        if ($a === '' || $b === '') return 0;
+        if ($a === $b) return 101;
+        $pa = explode(' ', $a);
+        $pb = explode(' ', $b);
+        // Si los dos traen números (400g, 12, 1/4…) tienen que ser los mismos
+        $na = array_values(array_unique(preg_grep('/\d/', $pa)));
+        $nb = array_values(array_unique(preg_grep('/\d/', $pb)));
+        if ($na && $nb && (array_diff($na, $nb) || array_diff($nb, $na))) return 0;
+        similar_text($a, $b, $pct);
+        [$corto, $largo] = count($pa) <= count($pb) ? [$pa, $pb] : [$pb, $pa];
+        if ($pct >= 85 || !array_diff($corto, $largo)) return max(1.0, (float) $pct);
+        return 0;
+    }
+
+    /**
+     * Productos activos con un nombre igual o muy parecido, para no crear repetidos. Primero el más
+     * parecido y, a igualdad, el que más se vende en la tienda. Traen lo necesario para agregarlos a una compra.
+     */
+    public static function parecidos(string $nombre, int $empresaId, int $sucursalId, int $limite = 6): array
+    {
+        $buscado = self::normalizarNombre($nombre);
+        if ($buscado === '') return [];
+
+        $puntos = [];
+        foreach (Db::all("SELECT producto_id, nombre FROM productos WHERE empresa_id = ? AND estado = 'activo'", [$empresaId]) as $p) {
+            $v = self::parecido($buscado, self::normalizarNombre((string) $p['nombre']));
+            if ($v > 0) $puntos[(int) $p['producto_id']] = $v;
+        }
+        if (!$puntos) return [];
+
+        $ids    = array_keys($puntos);
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $ventas = [];
+        foreach (Db::all(
+            "SELECT d.producto_id, SUM(d.cantidad * COALESCE(NULLIF(d.factor, 0), 1)) AS vendidos
+             FROM ventas_detalle d JOIN ventas v ON v.venta_id = d.venta_id
+             WHERE v.sucursal_id = ? AND v.estado <> 'anulada' AND d.producto_id IN ({$marcas}) GROUP BY d.producto_id",
+            [$sucursalId, ...$ids]
+        ) as $v) {
+            $ventas[(int) $v['producto_id']] = (float) $v['vendidos'];
+        }
+        usort($ids, fn ($a, $b) => [$puntos[$b], $ventas[$b] ?? 0] <=> [$puntos[$a], $ventas[$a] ?? 0]);
+        $ids = array_slice($ids, 0, $limite);
+
+        $s     = $sucursalId;
+        $costo = ver_costos() ? PrecioTienda::sqlCosto($s) . ' AS costo,' : '';
+        $filas = [];
+        foreach (Db::all(
+            "SELECT p.producto_id, p.codigo, p.nombre, p.codigo_barras, p.unidad_medida, p.imagen_principal, {$costo}
+                    COALESCE((SELECT SUM(i.existencia) FROM inventario i JOIN depositos d ON d.deposito_id = i.deposito_id
+                              WHERE i.producto_id = p.producto_id AND d.sucursal_id = {$s}), 0) AS existencia,
+                    COALESCE((SELECT precio FROM precios_productos WHERE producto_id = p.producto_id AND sucursal_id = {$s} AND tipo_precio = 'a'), 0) AS precio_a,
+                    COALESCE((SELECT precio FROM precios_productos WHERE producto_id = p.producto_id AND sucursal_id = {$s} AND tipo_precio = 'b'), 0) AS precio_b,
+                    COALESCE((SELECT precio FROM precios_productos WHERE producto_id = p.producto_id AND sucursal_id = {$s} AND tipo_precio = 'c'), 0) AS precio_c
+             FROM productos p WHERE p.producto_id IN (" . implode(',', array_map('intval', $ids)) . ")"
+        ) as $f) {
+            $filas[(int) $f['producto_id']] = $f;
+        }
+
+        $r = [];
+        foreach ($ids as $id) {
+            if (!isset($filas[$id])) continue;
+            $r[] = ['producto_id' => $id] + $filas[$id] + [
+                'imagen'   => $filas[$id]['imagen_principal'],
+                'exacto'   => $puntos[$id] > 100,
+                'unidades' => PrecioTienda::unidades($id, $s, 'u.unidad_id'),
+            ];
+        }
+        return $r;
+    }
+
     /** El código de barras no puede repetirse con otro producto ni presentación (el escáner no sabría cuál es). */
     private static function validarBarras(int $empresaId, array &$datos, ?int $productoId): void
     {

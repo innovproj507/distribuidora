@@ -82,7 +82,7 @@ $proveedoresJs = array_map(fn ($p) => ['id' => (int) $p['proveedor_id'], 'nombre
   </div>
   <div id="compra-items" class="flex flex-col gap-2 mb-2"></div>
   <p id="compra-vacio" class="text-sm text-center py-3" style="color:var(--ink-soft)">Toca un producto para agregarlo.</p>
-  <p class="text-xs mb-4" style="color:var(--ink-soft)">Costo unitario tal como viene en la factura. La compra se registra como <b>recibida</b> y suma al inventario del depósito actual.</p>
+  <p class="text-xs mb-4" style="color:var(--ink-soft)">El costo es el de lo que elijas (unidad o caja), como viene en la factura. La compra se registra como <b>recibida</b> y suma al inventario del depósito actual.</p>
 
   <button type="button" id="btn-registrar-compra" onclick="registrarCompra()" class="btn-primario mb-2" style="background:var(--teal)">Registrar compra</button>
 </div>
@@ -95,7 +95,8 @@ $proveedoresJs = array_map(fn ($p) => ['id' => (int) $p['proveedor_id'], 'nombre
 <script>
 const DEPOSITO_ID = <?= json_encode((int) ($deposito_actual['deposito_id'] ?? 0)) ?>;
 const PROVEEDORES = <?= json_encode($proveedoresJs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-const compra = {}; // producto_id → { p, cantidad, costo }
+const compra = {}; // producto_id → { p, unidades, factor, cantidad, costo } (cantidad y costo de lo elegido)
+const NOMBRES_UM = { uds: 'Unidad', lb: 'Libra', kg: 'Kg', oz: 'Onza', gal: 'Galón', lt: 'Litro', m: 'Metro', pie: 'Pie', yd: 'Yarda', pulg: 'Pulgada' };
 
 const listaCompra = new ListaProductos({
   contenedor: 'compra-productos',
@@ -127,7 +128,12 @@ function agregarACompra(id) {
   if (compra[id]) {
     compra[id].cantidad += 1;
   } else {
-    compra[id] = { p: p, cantidad: 1, costo: p.costo || 0 };
+    // Siempre se empieza por la unidad; la caja se elige
+    const unidades = [{ nombre: NOMBRES_UM[p.um] || 'Unidad', factor: 1 }];
+    (p.unidades || []).forEach(function (u) {
+      if (u.factor > 1 && !unidades.some(function (x) { return x.factor === u.factor; })) unidades.push({ nombre: u.nombre, factor: u.factor });
+    });
+    compra[id] = { p: p, unidades: unidades, factor: 1, cantidad: 1, costo: p.costo || 0 };
   }
   renderCompra();
 }
@@ -140,7 +146,40 @@ function quitarDeCompra(id) {
 function actualizarLinea(id, campo, valor) {
   compra[id][campo] = parseFloat(valor) || 0;
   document.getElementById('linea-' + id).textContent = dinero(compra[id].cantidad * compra[id].costo);
+  document.getElementById('entran-' + id).textContent = textoEntran(compra[id]);
   document.getElementById('compra-total').textContent = dinero(totalCompra());
+}
+
+function nombreElegido(it) {
+  const u = it.unidades.find(function (x) { return x.factor === it.factor; });
+  return (u ? u.nombre : 'Unidad').toLowerCase();
+}
+function unidadesBase(it) { return Math.round(it.cantidad * it.factor * 100) / 100; }
+function costoBase(it) { return it.costo / it.factor; }
+function textoEntran(it) {
+  const n = unidadesBase(it);
+  let u = it.unidades[0].nombre.toLowerCase();
+  if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+  return (n === 1 ? 'Va a entrar ' : 'Van a entrar ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
+}
+
+/** Cambiar de unidad a caja: la cantidad escrita se mantiene y el costo pasa a ser el de lo elegido. */
+async function cambiarPresentacionCompra(id, select) {
+  const it = compra[id];
+  let factor = parseFloat(select.value) || 1;
+  if (select.value === 'otra') {
+    const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') || '').trim();
+    // "1,000" = mil; "12,5" = 12.5
+    factor = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
+    if (!(factor > 1)) { renderCompra(); return; }
+    if (!it.unidades.some(function (u) { return u.factor === factor; })) {
+      it.unidades.push({ nombre: 'Caja', factor: factor });
+      it.unidades.sort(function (a, b) { return a.factor - b.factor; });
+    }
+  }
+  it.costo = Math.round(it.costo / it.factor * factor * 1e10) / 1e10;
+  it.factor = factor;
+  renderCompra();
 }
 
 function totalCompra() {
@@ -158,13 +197,20 @@ function renderCompra() {
         '<p class="text-sm font-medium truncate pr-2">' + esc(it.p.nombre) + '</p>' +
         '<button type="button" onclick="quitarDeCompra(' + id + ')" class="text-xs flex-shrink-0" style="color:var(--red)">Quitar</button>' +
       '</div>' +
+      '<select class="field-input !py-2 mb-2" style="font-family:\'Inter\'" onchange="cambiarPresentacionCompra(' + id + ', this)">' +
+        it.unidades.map(function (u) {
+          return '<option value="' + u.factor + '"' + (u.factor === it.factor ? ' selected' : '') + '>' + esc(u.nombre) + (u.factor > 1 ? ' (' + numero(u.factor) + ')' : '') + '</option>';
+        }).join('') +
+        '<option value="otra">Caja / bulto de…</option>' +
+      '</select>' +
       '<div class="grid grid-cols-3 gap-2 items-end">' +
         '<div><label class="field-label">Cantidad</label>' +
           '<input type="number" inputmode="decimal" min="0.01" step="any" class="field-input !py-2" value="' + it.cantidad + '" oninput="actualizarLinea(' + id + ', \'cantidad\', this.value)"></div>' +
-        '<div><label class="field-label">Costo unit.</label>' +
+        '<div><label class="field-label">Costo por ' + esc(nombreElegido(it)) + '</label>' +
           '<input type="number" inputmode="decimal" min="0" step="any" class="field-input !py-2" value="' + it.costo + '" oninput="actualizarLinea(' + id + ', \'costo\', this.value)"></div>' +
         '<p class="font-mono text-sm font-semibold text-right pb-2" id="linea-' + id + '">' + dinero(it.cantidad * it.costo) + '</p>' +
       '</div>' +
+      '<p class="text-base font-bold mt-2" style="color:var(--amber-dark)" id="entran-' + id + '">' + esc(textoEntran(it)) + '</p>' +
     '</div>';
   });
   document.getElementById('compra-items').innerHTML = html;
@@ -191,8 +237,8 @@ async function registrarCompra() {
 
 <?php if (ver_costos()): ?>
   const caros = ids.map(function (id) { return compra[id]; })
-    .filter(function (it) { return it.p.precio_a > 0 && it.costo > it.p.precio_a; })
-    .map(function (it) { return '• ' + it.p.nombre + ': costo $' + it.costo.toFixed(4) + ', precio de venta $' + it.p.precio_a.toFixed(2); });
+    .filter(function (it) { return it.p.precio_a > 0 && costoBase(it) > it.p.precio_a; })
+    .map(function (it) { return '• ' + it.p.nombre + ': costo $' + costoBase(it).toFixed(4) + ' por ' + it.unidades[0].nombre.toLowerCase() + ', precio de venta $' + it.p.precio_a.toFixed(2); });
   if (caros.length && !await Dialogo.confirmar('El costo es mayor que el precio de venta:\n\n' + caros.join('\n')
     + '\n\n¿Escribiste el costo de la caja o bulto en vez del de la unidad?\n\n¿Guardar así de todos modos?')) return;
 <?php endif; ?>
@@ -204,9 +250,7 @@ async function registrarCompra() {
   try {
     const proveedorId = await resolverProveedor();
     const total = Math.round(totalCompra() * 100) / 100;
-    const res = await api('/compras/guardar', {
-      method: 'POST',
-      body: {
+    const cuerpo = {
         proveedor_id: proveedorId,
         numero_factura: document.getElementById('compra-factura').value.trim(),
         fecha_compra: new Date().toLocaleDateString('en-CA'),
@@ -214,16 +258,35 @@ async function registrarCompra() {
         subtotal: total,
         itbms: 0,
         total: total,
+        // El servidor recibe unidades base: 2 cajas de 12 a $30 → 24 unidades a $2.50
         items: ids.map(function (id) {
+          const it = compra[id];
           return {
             producto_id: parseInt(id, 10),
-            cantidad: compra[id].cantidad,
-            costo: compra[id].costo,
+            cantidad: unidadesBase(it),
+            costo: Math.round(costoBase(it) * 1e10) / 1e10,
+            pres_factor: it.factor,
+            pres_nombre: it.factor > 1 ? it.unidades.find(function (u) { return u.factor === it.factor; }).nombre : '',
             deposito_id: DEPOSITO_ID,
           };
         }),
-      },
-    });
+    };
+    let res;
+    try {
+      res = await api('/compras/guardar', { method: 'POST', body: cuerpo });
+    } catch (e) {
+      if (!(e.data && e.data.avisos)) throw e;
+      // Cantidades o costos que no cuadran: preguntar y reenviar
+      const bien = await Dialogo.confirmar(e.data.avisos.map(function (a) { return '• ' + a; }).join('\n\n') + '\n\n¿Está bien así?',
+        { titulo: e.message, ok: 'Sí, está bien', cancelar: 'Revisar' });
+      if (!bien) {
+        boton.disabled = false;
+        boton.textContent = 'Registrar compra';
+        return;
+      }
+      cuerpo.confirmar_avisos = true;
+      res = await api('/compras/guardar', { method: 'POST', body: cuerpo });
+    }
     toast('Compra #' + res.compra_id + ' registrada.');
     setTimeout(function () { window.location.reload(); }, 900);
   } catch (e) {

@@ -199,6 +199,91 @@ $campo  = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white f
 </div>
 <?php endif; ?>
 
+<?php if (\App\Libraries\Auth::can('inventario.ajustar') && empty($producto->maneja_lotes) && !empty($deposito_actual['deposito_id'])): ?>
+<?php $hayAqui = (float) ($aqui['existencia'] ?? 0); $umAqui = \App\Libraries\ProductoService::abreviatura($producto->unidad_medida ?? 'und'); ?>
+<!-- "Hay ahora": se escribe lo contado y el kardex recibe la diferencia (solo el depósito activo) -->
+<div id="hay-ahora" class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4 print:hidden">
+    <div class="border-b border-gray-100 px-4 sm:px-6 py-3">
+        <h2 class="text-sm font-semibold text-gray-900">Hay ahora <span class="font-normal text-gray-400">(en <?= esc($deposito_actual['nombre'] ?? '') ?>: escribe cuántos contaste)</span></h2>
+    </div>
+    <form id="hay-form" class="p-4 sm:p-6 grid sm:grid-cols-5 gap-4 items-end">
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-gray-500 mb-1">¿Cuántos hay? *</label>
+            <div class="flex gap-2">
+                <input type="number" id="hay-cantidad" min="0" step="any" required placeholder="0" class="<?= $campo ?> !text-lg font-bold min-w-[7rem] flex-1">
+                <?php if (!empty($unidades)): ?>
+                <select id="hay-factor" class="<?= $campo ?> !w-auto" title="En qué contaste">
+                    <option value="1"><?= esc($umAqui) ?></option>
+                    <?php foreach ($unidades as $u): ?>
+                        <option value="<?= (float) $u['factor_conversion'] ?>"><?= esc($u['nombre']) ?> ×<?= $num($u['factor_conversion']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-gray-500 mb-1">Motivo <span class="font-normal text-gray-400">(opcional)</span></label>
+            <input type="text" id="hay-motivo" maxlength="200" class="<?= $campo ?>">
+        </div>
+        <button type="submit" id="hay-guardar" class="inline-flex items-center justify-center gap-1.5 px-5 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 shadow-sm disabled:opacity-50">
+            <i class="fas fa-check"></i> Guardar
+        </button>
+        <p id="hay-resumen" class="sm:col-span-5 text-base font-bold text-gray-800"></p>
+    </form>
+</div>
+<script>
+(function () {
+    const form = document.getElementById('hay-form');
+    const cantidad = document.getElementById('hay-cantidad');
+    const factor = document.getElementById('hay-factor');
+    const resumen = document.getElementById('hay-resumen');
+    const boton = document.getElementById('hay-guardar');
+    const unidad = <?= json_encode($umAqui) ?>;
+    let hay = <?= json_encode($hayAqui) ?>;
+    const fmt = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const base = () => Math.round((parseFloat(cantidad.value) || 0) * (factor ? parseFloat(factor.value) : 1) * 100) / 100;
+
+    function pintar() {
+        if (cantidad.value === '') { resumen.textContent = ''; return; }
+        const n = base();
+        const dif = Math.round((n - hay) * 100) / 100;
+        resumen.textContent = (factor && parseFloat(factor.value) > 1 ? '= ' + fmt(n) + ' ' + unidad + '. ' : '')
+            + 'El sistema dice ' + fmt(hay) + ' → va a quedar ' + fmt(n) + ' (' + (dif > 0 ? '+' : (dif < 0 ? '−' : '')) + fmt(Math.abs(dif)) + ')';
+    }
+    cantidad.addEventListener('input', pintar);
+    if (factor) factor.addEventListener('change', pintar);
+
+    form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        if (boton.disabled || cantidad.value === '') return;
+        boton.disabled = true;
+        const n = base();
+        const dif = Math.round((n - hay) * 100) / 100;
+        if (dif !== 0 && Math.abs(dif) > hay / 2
+            && !await Dialogo.confirmar('Es un cambio grande.\n\nEl sistema dice ' + fmt(hay) + ' y va a quedar ' + fmt(n) + '.\n\n¿Contaste bien?', { ok: 'Sí, guardar' })) {
+            boton.disabled = false;
+            return;
+        }
+        try {
+            const r = await fetch('/m/api/movimiento', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
+                body: JSON.stringify({ producto_id: <?= $id ?>, tipo: 'hay', cantidad: n, esperado: hay,
+                    deposito_id: <?= (int) $deposito_actual['deposito_id'] ?>, motivo: document.getElementById('hay-motivo').value.trim() }),
+            });
+            const d = await r.json().catch(() => ({ error: 'La sesión expiró: recarga la página.' }));
+            if (r.ok && !d.error) { location.reload(); return; }
+            if (d.existencia !== undefined) { hay = Number(d.existencia); pintar(); } // cambió mientras contaba
+            alert(d.error || 'No se pudo guardar.');
+        } catch (e) {
+            alert('Sin conexión. Revisa tu internet e intenta de nuevo.');
+        }
+        boton.disabled = false;
+    });
+})();
+</script>
+<?php endif; ?>
+
 <!-- Agregar stock (mismo formulario de siempre) -->
 <div id="agregar-stock" class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4 print:hidden">
     <div class="border-b border-gray-100 px-4 sm:px-6 py-3"><h2 class="text-sm font-semibold text-gray-900">Agregar stock</h2></div>

@@ -242,7 +242,7 @@
                 <!-- Modal: Crear producto rápido -->
                 <div x-show="modalCrear" class="fixed inset-0 z-50 flex items-center justify-center" x-cloak>
                     <div class="fixed inset-0 bg-gray-900/50" @click="modalCrear = false"></div>
-                    <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 z-10">
+                    <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 z-10 max-h-[92vh] overflow-y-auto">
                         <div class="p-6">
                             <div class="flex items-center gap-3 mb-5">
                                 <div class="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/30">
@@ -257,7 +257,7 @@
                             <div class="space-y-3 mb-5">
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-600 mb-1">Nombre *</label>
-                                    <input type="text" x-model="nuevoProducto.nombre" @keydown.enter.prevent="crearProducto()"
+                                    <input type="text" x-model="nuevoProducto.nombre" @input="parecidos = []" @keydown.enter.prevent="crearProducto()"
                                         placeholder="Ej: Martillo de carpintero"
                                         class="w-full py-2 px-3 text-sm rounded-lg border border-gray-200 focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400 outline-none">
                                 </div>
@@ -293,15 +293,37 @@
                                 <span class="text-xs font-medium" x-text="errorProducto"></span>
                             </div>
 
+                            <!-- Antes de crear: productos que ya existen con un nombre parecido -->
+                            <div x-show="parecidos.length" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-2">
+                                <p class="text-xs font-bold text-amber-800 mb-2">Ya existe algo parecido. ¿Es uno de estos?</p>
+                                <div class="max-h-56 overflow-y-auto space-y-1.5">
+                                    <template x-for="p in parecidos" :key="p.producto_id">
+                                        <div class="flex items-center gap-2 bg-white rounded-lg p-2">
+                                            <div class="relative w-10 h-10 shrink-0 overflow-hidden bg-gray-100 rounded-lg flex items-center justify-center">
+                                                <i class="fas fa-box text-gray-300 text-xs"></i>
+                                                <template x-if="p.imagen">
+                                                    <img :src="'/assets/uploads/' + encodeURI(p.imagen)" alt="" class="absolute inset-0 w-full h-full object-cover bg-white" @error="$el.style.display='none'">
+                                                </template>
+                                            </div>
+                                            <div class="flex-1 min-w-0">
+                                                <div class="text-xs font-semibold text-gray-800" x-text="p.nombre"></div>
+                                                <div class="text-[11px] text-gray-400" x-text="p.codigo + ' · hay ' + Number(p.existencia).toLocaleString('en-US', { maximumFractionDigits: 2 })"></div>
+                                            </div>
+                                            <button type="button" @click="usarExistente(p)" class="shrink-0 text-xs font-semibold text-white bg-sky-500 hover:bg-sky-600 rounded-lg px-2.5 py-1.5">Usar este</button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
                             <div class="flex gap-2">
                                 <button type="button" @click="modalCrear = false"
                                     class="flex-1 py-2 border border-gray-200 text-gray-600 rounded-lg text-sm font-medium hover:bg-gray-50 transition">
                                     Cancelar
                                 </button>
-                                <button type="button" @click="crearProducto()" :disabled="creando"
+                                <button type="button" @click="crearProducto(parecidos.length > 0)" :disabled="creando"
                                     class="flex-1 py-2 bg-emerald-500 text-white rounded-lg text-sm font-semibold hover:bg-emerald-600 transition shadow-sm disabled:opacity-50">
                                     <i class="fas fa-plus mr-1"></i>
-                                    <span x-text="creando ? 'Creando...' : 'Crear y agregar'"></span>
+                                    <span x-text="creando ? 'Creando...' : (parecidos.length ? 'No, es otro: crear nuevo' : 'Crear y agregar')"></span>
                                 </button>
                             </div>
                         </div>
@@ -314,7 +336,7 @@
                         <thead>
                             <tr class="border-b border-gray-100">
                                 <th class="py-2.5 pr-4 text-left text-xs font-semibold text-gray-500">Producto</th>
-                                <th class="py-2.5 px-3 text-center text-xs font-semibold text-gray-500 w-24">Cantidad</th>
+                                <th class="py-2.5 px-3 text-center text-xs font-semibold text-gray-500 w-36">Cantidad</th>
                                 <th class="py-2.5 px-3 text-center text-xs font-semibold text-gray-500 w-32">Presentación</th>
                                 <th class="py-2.5 px-3 text-center text-xs font-semibold text-gray-500 w-28">Costo</th>
                                 <th class="py-2.5 px-3 text-center text-xs font-semibold text-emerald-500 w-20">Margen %</th>
@@ -334,17 +356,18 @@
                                     <td class="py-3 px-3 text-center">
                                         <input type="number" step="any" x-model.number="item.cantidad" @input="updateTotals()" min="0"
                                             class="w-20 text-center text-sm py-1 bg-gray-50 rounded border-gray-200 focus:border-sky-400 focus:ring-0">
-                                        <div x-show="(item.factor || 1) > 1" class="text-[11px] text-amber-700 font-semibold mt-0.5"
-                                             x-text="'= ' + unidadesBase(item) + ' ' + nombreBase(item)"></div>
+                                        <!-- Lo que de verdad entra al inventario: para no confundir caja con unidad -->
+                                        <div class="text-sm text-amber-700 font-bold leading-tight mt-1 mx-auto" style="min-width:8.5rem" x-text="textoEntran(item)"></div>
                                     </td>
                                     <td class="py-3 px-3 text-center">
                                         <!-- Como viene en la factura (caja, paca…); el inventario se guarda siempre en unidades -->
-                                        <select :value="item.factor || 1" @change="cambiarPresentacion(item, $event.target.value)"
+                                        <select :value="item.factor || 1" @change="elegirPresentacion(item, $event.target)"
                                                 class="text-xs py-1 bg-amber-50 rounded border-amber-200 focus:border-amber-400 focus:ring-0 font-semibold text-amber-800">
                                             <template x-for="u in (item.unidades || [])" :key="u.factor">
                                                 <option :value="u.factor" :selected="u.factor == (item.factor || 1)"
                                                         x-text="u.factor > 1 ? u.nombre + ' (' + u.factor + ')' : u.nombre"></option>
                                             </template>
+                                            <option value="otra">Caja / bulto de…</option>
                                         </select>
                                     </td>
                                     <td class="py-3 px-3 text-center">
@@ -481,6 +504,7 @@ function compraForm() {
         modalCrear: false,
         creando: false,
         errorProducto: '',
+        parecidos: [],
         nuevoProducto: { nombre: '', codigo: '', costo: 0, categoria_id: '' },
         // Márgenes por defecto (Configuración → Sistema → Márgenes por Defecto en Compras)
         margenDefaultA: <?= json_encode($margen_precio_a ?? 35) ?>,
@@ -624,6 +648,7 @@ function compraForm() {
             const q = this.searchQuery.trim();
             this.nuevoProducto = { nombre: q, codigo: 'Generando...', costo: 0, categoria_id: '' };
             this.errorProducto = '';
+            this.parecidos = [];
             this.resultados = [];
             this.buscado = false;
             this.modalCrear = true;
@@ -637,7 +662,14 @@ function compraForm() {
             }
         },
 
-        async crearProducto() {
+        usarExistente(p) {
+            this.seleccionarProducto(p);
+            this.parecidos = [];
+            this.modalCrear = false;
+        },
+
+        async crearProducto(confirmarNuevo = false) {
+            if (this.creando) return;
             this.errorProducto = '';
             if (!this.nuevoProducto.nombre.trim()) {
                 this.errorProducto = 'El nombre es requerido.'; return;
@@ -650,7 +682,7 @@ function compraForm() {
                 const r = await fetch('/api/compras/producto-rapido', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
-                    body: JSON.stringify(this.nuevoProducto)
+                    body: JSON.stringify({ ...this.nuevoProducto, confirmar_nuevo: confirmarNuevo })
                 });
                 const d = await r.json();
                 if (d.success) {
@@ -659,6 +691,8 @@ function compraForm() {
                     this.errorProducto = '';
                     this.searchQuery = '';
                     this.nuevoProducto = { nombre: '', codigo: '', costo: 0, categoria_id: '' };
+                } else if (d.parecidos) {
+                    this.parecidos = d.parecidos;
                 } else {
                     this.errorProducto = d.error || 'No se pudo crear el producto.';
                 }
@@ -711,6 +745,30 @@ function compraForm() {
         unidadesBase(item) { return Math.round((parseFloat(item.cantidad) || 0) * (item.factor || 1) * 100) / 100; },
         costoBase(item) { return (parseFloat(item.costo) || 0) / (item.factor || 1); },
 
+        /** "Van a entrar 72 unidades": la cantidad convertida a la unidad del inventario. */
+        textoEntran(item) {
+            const n = this.unidadesBase(item);
+            let u = this.nombreBase(item);
+            if (n !== 1 && u !== 'kg') u = u === 'galón' ? 'galones' : u + (/[aeiou]$/.test(u) ? 's' : 'es');
+            return (n === 1 ? 'Va a entrar ' : 'Van a entrar ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + u;
+        },
+
+        // "Caja / bulto de…": presentación escrita a mano para esta compra (no crea nada en el producto)
+        async elegirPresentacion(item, select) {
+            if (select.value !== 'otra') { this.cambiarPresentacion(item, select.value); return; }
+            const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') ?? '').trim();
+            // "1,000" = mil; "12,5" = 12.5
+            const n = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
+            if (n > 1) {
+                if (!item.unidades.some(u => u.factor == n)) {
+                    item.unidades = [...item.unidades, { nombre: 'Caja', factor: n }].sort((a, b) => a.factor - b.factor);
+                }
+                this.cambiarPresentacion(item, n);
+            }
+            // Cancelado o inválido: el selector vuelve a mostrar la que está puesta
+            this.$nextTick(() => { select.value = String(item.factor || 1); });
+        },
+
         // Al cambiar de presentación la cantidad escrita se mantiene (1 → 1 caja) y el costo pasa a ser el de esa presentación
         cambiarPresentacion(item, valor) {
             const nuevo = parseFloat(valor) || 1;
@@ -730,17 +788,16 @@ function compraForm() {
                 const costo = parseFloat(p.costo || 0);
                 const margen = this.margenDefaultA;
                 const unidades = this.presentacionesDe(p);
-                // Por defecto la presentación más grande (como suele venir en la factura del proveedor)
-                const factor = unidades[unidades.length - 1].factor;
+                // Por defecto la unidad: con la caja preseleccionada entraron 59,600 plátanos en vez de 596
                 this.items.push({
                     producto_id: p.producto_id,
                     nombre: p.nombre,
                     codigo: p.codigo,
                     unidades: unidades,
-                    factor: factor,
-                    precio_pres: unidades[unidades.length - 1].precio || 0,
+                    factor: 1,
+                    precio_pres: 0,
                     cantidad: 1,
-                    costo: Math.round(costo * factor * 1e10) / 1e10,
+                    costo: costo,
                     margen_pct: margen,
                     precio_a: parseFloat(p.precio_a) || parseFloat((costo * (1 + margen / 100)).toFixed(2)),
                     precio_b: parseFloat(p.precio_b) || 0,
@@ -850,11 +907,7 @@ function compraForm() {
             this.enviando = true;
 
             try {
-                // Editando: se guarda la orden (sigue pendiente) y "recibir" lleva a la pantalla de recepción
-                const res = await fetch(this.compraId ? `/compras/${this.compraId}/actualizar` : '/compras/guardar', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
-                    body: JSON.stringify({
+                const cuerpo = {
                         ...this.compra,
                         ...this.totals,
                         // El servidor recibe unidades base: 2 cajas de 12 a $30 → 24 unidades a $2.50
@@ -868,11 +921,28 @@ function compraForm() {
                                      pres_unidad_id: pres ? pres.unidad_id : null, pres_precio: pres ? (parseFloat(precio_pres) || 0) : 0 };
                         }),
                         guardar_como_pendiente: !recibir
-                    })
+                };
+                // Editando: se guarda la orden (sigue pendiente) y "recibir" lleva a la pantalla de recepción
+                const enviar = () => fetch(this.compraId ? `/compras/${this.compraId}/actualizar` : '/compras/guardar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': '<?= csrf_hash() ?>' },
+                    body: JSON.stringify(cuerpo)
                 });
+                let res = await enviar();
                 let json;
                 try {
                     json = await res.json();
+                    // Cantidades o costos que no cuadran con lo que se suele comprar: preguntar y reenviar
+                    if (res.status === 409 && json.avisos) {
+                        if (!await Dialogo.confirmar(json.avisos.map(a => '• ' + a).join('\n\n') + '\n\n¿Está bien así?',
+                            { titulo: json.error, ok: 'Sí, está bien', cancelar: 'Revisar' })) {
+                            this.enviando = false;
+                            return;
+                        }
+                        cuerpo.confirmar_avisos = true;
+                        res = await enviar();
+                        json = await res.json();
+                    }
                 } catch (e) {
                     // La sesión venció (el servidor respondió con la página de login): lo escrito queda en el borrador
                     alert('Tu sesión se cerró. La compra quedó guardada en este navegador: inicia sesión y vuelve a "Nueva compra" para recuperarla.');

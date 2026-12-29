@@ -103,7 +103,10 @@ async function api(url, opciones) {
   try { data = await resp.json(); } catch (e) { /* respuesta no JSON */ }
 
   if (!resp.ok || data.error) {
-    throw new Error(data.error || data.message || 'Ocurrió un error. Intenta de nuevo.');
+    const error = new Error(data.error || data.message || 'Ocurrió un error. Intenta de nuevo.');
+    error.status = resp.status;
+    error.data = data; // avisos, existencia actual… para las pantallas que preguntan y reenvían
+    throw error;
   }
   return data;
 }

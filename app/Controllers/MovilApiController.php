@@ -170,7 +170,10 @@ class MovilApiController extends BaseController
         ]);
     }
 
-    /** POST /m/api/movimiento {producto_id, tipo: entrada|salida, cantidad, motivo} */
+    /**
+     * POST /m/api/movimiento {producto_id, tipo: entrada|salida|hay, cantidad, motivo, esperado?, deposito_id?}
+     * 'hay' = "Hay ahora": cantidad es lo contado y esperado la existencia que mostraba la pantalla.
+     */
     public function movimiento()
     {
         if (!Auth::can('inventario.ajustar')) {
@@ -185,11 +188,20 @@ class MovilApiController extends BaseController
         $depositoId = $this->depositoId();
 
         // Antes cualquier cosa que no fuera 'salida' se guardaba como entrada
-        if (!in_array($tipo, ['entrada', 'salida'], true)) {
-            return $this->json(['error' => 'Elige si es Entrada o Salida.'], 422);
+        if (!in_array($tipo, ['entrada', 'salida', 'hay'], true)) {
+            return $this->json(['error' => 'Elige Hay ahora, Entró o Salió.'], 422);
         }
 
-        if ($cantidad <= 0) {
+        if ($tipo === 'hay') {
+            // Se mira el valor crudo: (float) '' daría 0 y pasaría como "contado 0"
+            if (!is_numeric($data['cantidad'] ?? null) || $cantidad < 0 || !is_numeric($data['esperado'] ?? null)) {
+                return $this->json(['error' => 'Escribe cuántos hay (puede ser 0).'], 422);
+            }
+            // La pantalla web dice el depósito que muestra; si la sesión cambió de tienda, no se guarda
+            if (!empty($data['deposito_id']) && (int) $data['deposito_id'] !== (int) $depositoId) {
+                return $this->json(['error' => 'Cambiaste de tienda o depósito. Recarga la página.'], 422);
+            }
+        } elseif ($cantidad <= 0) {
             return $this->json(['error' => 'La cantidad debe ser mayor que cero.'], 422);
         }
 
@@ -208,6 +220,30 @@ class MovilApiController extends BaseController
             $inv = Db::row("SELECT inventario_id, existencia FROM inventario WHERE producto_id = ? AND deposito_id = ? FOR UPDATE", [$productoId, $depositoId]);
             if (!$inv) {
                 $inv = ['inventario_id' => Db::insert('inventario', ['producto_id' => $productoId, 'deposito_id' => $depositoId, 'existencia' => 0]), 'existencia' => 0];
+            }
+
+            if ($tipo === 'hay') {
+                $actual = (float) $inv['existencia'];
+                if (abs($actual - (float) $data['esperado']) > 0.005) {
+                    Db::rollback();
+                    return $this->json([
+                        'error'      => 'La existencia cambió mientras contabas (ahora hay ' . rtrim(rtrim(number_format($actual, 2, '.', ','), '0'), '.') . '). Revisa y vuelve a guardar.',
+                        'existencia' => $actual,
+                    ], 409);
+                }
+                $contado = round($cantidad, 2);
+                $hay = InventarioService::fijarExistencia((int) $inv['inventario_id'], $contado, 'Hay ahora: contado ' . $contado . ($motivo !== '' ? ' — ' . $motivo : ''));
+                Db::commit();
+                if ($hay['diferencia'] != 0.0) {
+                    AuditService::log(
+                        'inventario.ajustar',
+                        "Hay ahora de {$producto['nombre']}: {$hay['anterior']} → {$hay['nuevo']} (móvil/web)",
+                        $productoId, 'producto',
+                        ['tipo' => 'hay_ahora', 'deposito_id' => $depositoId] + $hay,
+                        $this->empresaId()
+                    );
+                }
+                return $this->json(['success' => true, 'existencia' => $hay['nuevo'], 'diferencia' => $hay['diferencia']]);
             }
 
             if ($tipo === 'salida' && $cantidad > (float) $inv['existencia']) {

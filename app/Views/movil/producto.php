@@ -52,8 +52,8 @@ $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.')
     </div>
     <div class="rounded-xl py-2" style="background:var(--navy-light)">
       <p class="text-[10px]" style="color:var(--ink-soft)">Aquí hay</p>
-      <p class="font-mono text-sm font-semibold"><?= $num($existencia) ?> <span class="text-[10px] font-normal"><?= $um ?></span></p>
-      <?php if ($d = $desglose($existencia)): ?><p class="text-[10px] leading-tight px-1" style="color:var(--navy)"><?= esc($d) ?></p><?php endif; ?>
+      <p class="font-mono text-sm font-semibold"><span id="ficha-existencia"><?= $num($existencia) ?></span> <span class="text-[10px] font-normal"><?= $um ?></span></p>
+      <?php if ($d = $desglose($existencia)): ?><p id="ficha-desglose" class="text-[10px] leading-tight px-1" style="color:var(--navy)"><?= esc($d) ?></p><?php endif; ?>
     </div>
     <div class="rounded-xl py-2" style="background:var(--navy-light)">
       <p class="text-[10px]" style="color:var(--ink-soft)">Vendido 30 días</p>
@@ -82,7 +82,7 @@ $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.')
     <a href="/m/productos/<?= (int) $p['producto_id'] ?>/editar" class="btn-primario text-center flex-1">✏️ Editar</a>
   <?php endif; ?>
   <?php if ($puedeAjustar && !$p['maneja_lotes']): ?>
-    <button type="button" onclick="abrirSheet('sheet-movimiento')" class="flex-1 py-3 rounded-xl font-medium" style="background:var(--navy-light); color:var(--navy)">↕ Entrada / salida</button>
+    <button type="button" onclick="abrirCambio()" class="flex-1 py-3 rounded-xl font-medium" style="background:var(--navy-light); color:var(--navy)">↕ Cambiar existencia</button>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -151,37 +151,7 @@ $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.')
 </div>
 
 <?php if ($puedeAjustar && !$p['maneja_lotes']): ?>
-<div id="sheet-movimiento" class="sheet" style="transform:translateY(110%)">
-  <div class="sheet-handle"></div>
-  <div class="flex items-center justify-between mb-1">
-    <h2 class="font-head text-lg font-semibold">Registrar movimiento</h2>
-    <button type="button" onclick="cerrarSheet('sheet-movimiento')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
-  </div>
-  <p class="text-sm mb-4" style="color:var(--ink-soft)">Stock actual: <span class="font-mono"><?= $num($existencia) ?> <?= $um ?></span></p>
-  <form onsubmit="return guardarMovimiento(event)">
-    <div class="flex gap-2 mb-4">
-      <button type="button" id="mov-btn-entrada" onclick="elegirTipo('entrada')" class="flex-1 py-2.5 rounded-xl text-sm font-medium border">+ Entrada</button>
-      <button type="button" id="mov-btn-salida" onclick="elegirTipo('salida')" class="flex-1 py-2.5 rounded-xl text-sm font-medium border">− Salida</button>
-    </div>
-    <label class="field-label">Cantidad</label>
-    <div class="flex gap-2 mb-3">
-      <input class="field-input flex-1" type="number" inputmode="decimal" id="mov-cantidad" min="0.01" step="any" required oninput="movTotal()">
-      <?php if ($unidades): ?>
-      <select id="mov-factor" class="field-input" style="width:auto; font-family:'Inter'" onchange="movTotal()">
-        <option value="1"><?= $um ?></option>
-        <?php foreach ($unidades as $u): ?><option value="<?= (float) $u['factor_conversion'] ?>"><?= esc($u['nombre']) ?> ×<?= $num($u['factor_conversion']) ?></option><?php endforeach; ?>
-      </select>
-      <?php endif; ?>
-    </div>
-    <p class="text-xs -mt-2 mb-3" id="mov-total" style="color:var(--navy)"></p>
-    <label class="field-label">Motivo (opcional)</label>
-    <input class="field-input mb-5" style="font-family:'Inter'" id="mov-motivo" list="mov-motivos" placeholder="Ej: Consumo ayudantes, Uso local, Merma">
-    <datalist id="mov-motivos">
-      <?php foreach (\App\Controllers\ProductoController::MOTIVOS_SALIDA as $m): ?><option value="<?= esc($m) ?>"><?php endforeach; ?>
-    </datalist>
-    <button type="submit" id="mov-guardar" class="btn-primario">Guardar movimiento</button>
-  </form>
-</div>
+<?= view('movil/_hoja_existencia') ?>
 <?php endif; ?>
 
 <?php $this->endSection(); ?>
@@ -201,50 +171,21 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerr
 <?php endif; ?>
 <?php if ($puedeAjustar && !$p['maneja_lotes']): ?>
 <script>
-// Sin tipo por defecto: con "Entrada" preseleccionada se guardaron mermas como entradas
-let movTipo = '';
-// Lo escrito puede estar en bandejas, cajas…: se envía en unidades base
-function movCantidadBase() {
-  const f = document.getElementById('mov-factor');
-  return Math.round((parseFloat(document.getElementById('mov-cantidad').value) || 0) * (f ? parseFloat(f.value) : 1) * 100) / 100;
+function abrirCambio() {
+  abrirExistencia({
+    id: <?= (int) $p['producto_id'] ?>,
+    nombre: <?= json_encode((string) $p['nombre'], JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+    existencia: <?= json_encode($existencia) ?>,
+    um: <?= json_encode($um) ?>,
+    unidades: <?= json_encode(array_values(array_map(fn ($u) => ['nombre' => $u['nombre'], 'factor' => (float) $u['factor_conversion']], $unidades)), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+    alGuardar: function () { location.reload(); },
+    alCambiar: function (hay) {
+      document.getElementById('ficha-existencia').textContent = numero(hay);
+      const d = document.getElementById('ficha-desglose');
+      if (d) d.textContent = desglose(hay, this.unidades, this.um);
+    },
+  });
 }
-function movTotal() {
-  const f = document.getElementById('mov-factor');
-  document.getElementById('mov-total').textContent = f && parseFloat(f.value) > 1 && movCantidadBase() > 0 ? '= ' + numero(movCantidadBase()) + ' <?= $um ?>' : '';
-}
-function movTipoConfirmado(tipo, motivo) {
-  if (tipo !== 'entrada' && tipo !== 'salida') { toast('Elige si es Entrada o Salida.', 'error'); return false; }
-  if (tipo === 'entrada' && /da[ñn]|merma|consumo|vencid|uso local|perdid|robo|regal/i.test(motivo)) {
-    return Dialogo.confirmar('Marcaste ENTRADA (suma al stock), pero el motivo «' + motivo.trim() + '» parece una salida.\n\n¿Seguro que es una entrada?');
-  }
-  return true;
-}
-function elegirTipo(tipo) {
-  movTipo = tipo;
-  document.getElementById('mov-btn-entrada').style.cssText = tipo === 'entrada'
-    ? 'background:var(--green-light); color:var(--green); border-color:var(--green)' : 'background:white; color:var(--ink-soft); border-color:var(--line)';
-  document.getElementById('mov-btn-salida').style.cssText = tipo === 'salida'
-    ? 'background:var(--red-light); color:var(--red); border-color:var(--red)' : 'background:white; color:var(--ink-soft); border-color:var(--line)';
-}
-async function guardarMovimiento(ev) {
-  ev.preventDefault();
-  if (!(await movTipoConfirmado(movTipo, document.getElementById('mov-motivo').value))) return false;
-  const boton = document.getElementById('mov-guardar');
-  boton.disabled = true;
-  try {
-    await api('/m/api/movimiento', { method: 'POST', body: {
-      producto_id: <?= (int) $p['producto_id'] ?>, tipo: movTipo,
-      cantidad: movCantidadBase(),
-      motivo: document.getElementById('mov-motivo').value.trim(),
-    }});
-    location.reload();
-  } catch (e) {
-    toast(e.message, 'error');
-    boton.disabled = false;
-  }
-  return false;
-}
-elegirTipo('');
 </script>
 <?php endif; ?>
 <?php $this->endSection(); ?>

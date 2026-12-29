@@ -391,6 +391,7 @@
 
 <?php $this->section('extra_js'); ?>
 <?php if (ver_costos()) echo view('partials/aviso_costo'); ?>
+<?= view('partials/aviso_parecidos', ['urlProducto' => '/inventario/', 'trasFila' => true]) ?>
 <script>
 function productoForm() {
     return {

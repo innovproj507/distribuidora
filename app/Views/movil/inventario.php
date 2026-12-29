@@ -66,37 +66,8 @@ if (\App\Libraries\Auth::can('productos.editar')) $acciones[] = ['/m/codigos', '
 <div class="flex flex-col gap-2.5 pb-4" id="lista-productos"></div>
 
 <?php if ($puedeAjustar): ?>
-<!-- Sheet: registrar entrada / salida (mismo diseño que sheet-movimiento.php de arango) -->
-<div id="sheet-movimiento" class="sheet" style="transform:translateY(110%)">
-  <div class="sheet-handle"></div>
-  <div class="flex items-center justify-between mb-1">
-    <h2 class="font-head text-lg font-semibold">Registrar movimiento</h2>
-    <button type="button" onclick="cerrarSheet('sheet-movimiento')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--navy-light); color:var(--navy)">✕</button>
-  </div>
-  <p class="text-sm mb-4" style="color:var(--ink-soft)">
-    <span id="mov-producto-nombre" class="font-medium" style="color:var(--ink)"></span>
-    · stock actual: <span id="mov-producto-stock" class="font-mono"></span>
-  </p>
-
-  <form onsubmit="return guardarMovimiento(event)">
-    <div class="flex gap-2 mb-4">
-      <button type="button" id="mov-btn-entrada" onclick="elegirTipoMovimiento('entrada')" class="flex-1 py-2.5 rounded-xl text-sm font-medium border">+ Entrada</button>
-      <button type="button" id="mov-btn-salida" onclick="elegirTipoMovimiento('salida')" class="flex-1 py-2.5 rounded-xl text-sm font-medium border">− Salida</button>
-    </div>
-
-    <label class="field-label">Cantidad</label>
-    <div class="flex gap-2 mb-3">
-      <input class="field-input flex-1" type="number" inputmode="decimal" id="mov-cantidad" min="0.01" step="any" required oninput="movTotal()">
-      <select id="mov-factor" class="field-input" style="width:auto; font-family:'Inter'; display:none" onchange="movTotal()"></select>
-    </div>
-    <p class="text-xs -mt-2 mb-3" id="mov-total" style="color:var(--navy)"></p>
-
-    <label class="field-label">Motivo (opcional)</label>
-    <input class="field-input mb-5" style="font-family:'Inter'" id="mov-motivo" placeholder="Ej: Merma, Devolución, Conteo">
-
-    <button type="submit" id="mov-guardar" class="btn-primario">Guardar movimiento</button>
-  </form>
-</div>
+<!-- Sheet: Hay ahora / Entró / Salió (compartida con la ficha) -->
+<?= view('movil/_hoja_existencia') ?>
 <?php endif; ?>
 
 <?php if ($puedeEditar): ?>
@@ -134,8 +105,6 @@ const PUEDE_EDITAR  = <?= json_encode($puedeEditar) ?>;
 let soloStockBajo = <?= json_encode($soloStockBajo) ?>;
 let porVencer = <?= json_encode($porVencer ?? false) ?>;
 let categoriaActual = '';
-let movProductoId = null;
-let movTipo = 'entrada';
 let presProductoId = null;
 
 // ── Presentaciones (caja, docena…) ──────────────────────────────────────────
@@ -226,7 +195,7 @@ const lista = new ListaProductos({
     const cuerpo = '<a href="/m/productos/' + p.producto_id + '" class="text-left flex gap-3 flex-1 min-w-0">' + contenido + '</a>';
 
     const botonMov = PUEDE_AJUSTAR
-      ? '<button type="button" onclick="abrirMovimiento(' + p.producto_id + ')" class="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 self-center" style="background:var(--navy-light); color:var(--navy)" title="Registrar entrada/salida">' +
+      ? '<button type="button" onclick="abrirMovimiento(' + p.producto_id + ')" class="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 self-center" style="background:var(--navy-light); color:var(--navy)" title="Cambiar existencia">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V4M6 10l6-6 6 6M6 14l6 6 6-6"/></svg>' +
         '</button>'
       : '';
@@ -274,17 +243,7 @@ function filtrarCategoria(id) {
   lista.cargar(true);
 }
 
-// ── Movimientos ──────────────────────────────────────────────────────────────
-
-let movUm = 'uds';
-function movCantidadBase() {
-  return Math.round((parseFloat(document.getElementById('mov-cantidad').value) || 0) * parseFloat(document.getElementById('mov-factor').value || 1) * 100) / 100;
-}
-function movTotal() {
-  const f = parseFloat(document.getElementById('mov-factor').value || 1);
-  document.getElementById('mov-total').textContent = f > 1 && movCantidadBase() > 0 ? '= ' + numero(movCantidadBase()) + ' ' + movUm : '';
-}
-
+// ── Cambiar existencia (hoja compartida: movil/_hoja_existencia.php) ─────────
 function abrirMovimiento(id) {
   const p = lista.get(id);
   if (!p) return;
@@ -292,69 +251,20 @@ function abrirMovimiento(id) {
     toast('Este producto maneja lotes; registra el movimiento desde la versión web.', 'error');
     return;
   }
-  movProductoId = id;
-  document.getElementById('mov-producto-nombre').textContent = p.nombre;
-  const d = desglose(p.existencia, p.unidades, p.um);
-  document.getElementById('mov-producto-stock').textContent = numero(p.existencia) + ' ' + (p.um || 'uds') + (d ? ' (' + d + ')' : '');
-  // Entrada/salida en bandejas, cajas…: se convierte a unidades base al guardar
-  const sel = document.getElementById('mov-factor');
-  sel.innerHTML = '<option value="1">' + esc(p.um || 'uds') + '</option>' + (p.unidades || []).map(function (u) { return '<option value="' + u.factor + '">' + esc(u.nombre) + ' ×' + numero(u.factor) + '</option>'; }).join('');
-  sel.style.display = (p.unidades || []).length ? '' : 'none';
-  movUm = p.um || 'uds';
-  document.getElementById('mov-total').textContent = '';
-  document.getElementById('mov-cantidad').value = '';
-  document.getElementById('mov-motivo').value = '';
-  // Sin tipo por defecto: con "Entrada" preseleccionada se guardaron mermas como entradas
-  elegirTipoMovimiento('');
-  abrirSheet('sheet-movimiento');
-}
-
-function movTipoConfirmado(tipo, motivo) {
-  if (tipo !== 'entrada' && tipo !== 'salida') { toast('Elige si es Entrada o Salida.', 'error'); return false; }
-  if (tipo === 'entrada' && /da[ñn]|merma|consumo|vencid|uso local|perdid|robo|regal/i.test(motivo)) {
-    return Dialogo.confirmar('Marcaste ENTRADA (suma al stock), pero el motivo «' + motivo.trim() + '» parece una salida.\n\n¿Seguro que es una entrada?');
-  }
-  return true;
-}
-
-function elegirTipoMovimiento(tipo) {
-  movTipo = tipo;
-  const entrada = document.getElementById('mov-btn-entrada');
-  const salida = document.getElementById('mov-btn-salida');
-  entrada.style.cssText = tipo === 'entrada'
-    ? 'background:var(--green-light); color:var(--green); border-color:var(--green)'
-    : 'background:white; color:var(--ink-soft); border-color:var(--line)';
-  salida.style.cssText = tipo === 'salida'
-    ? 'background:var(--red-light); color:var(--red); border-color:var(--red)'
-    : 'background:white; color:var(--ink-soft); border-color:var(--line)';
-}
-
-async function guardarMovimiento(ev) {
-  ev.preventDefault();
-  if (!(await movTipoConfirmado(movTipo, document.getElementById('mov-motivo').value))) return false;
-  const boton = document.getElementById('mov-guardar');
-  boton.disabled = true;
-  try {
-    const res = await api('/m/api/movimiento', {
-      method: 'POST',
-      body: {
-        producto_id: movProductoId,
-        tipo: movTipo,
-        cantidad: movCantidadBase(),
-        motivo: document.getElementById('mov-motivo').value.trim(),
-      },
-    });
-    const p = lista.get(movProductoId);
-    p.existencia = res.existencia;
-    document.getElementById('prod-' + p.producto_id).outerHTML = lista.opciones.renderItem(p);
-    cerrarSheet('sheet-movimiento');
-    toast('Movimiento registrado. Stock: ' + numero(res.existencia));
-  } catch (e) {
-    toast(e.message, 'error');
-  } finally {
-    boton.disabled = false;
-  }
-  return false;
+  const repintar = function (hay) {
+    p.existencia = hay;
+    const tarjeta = document.getElementById('prod-' + p.producto_id);
+    if (tarjeta) tarjeta.outerHTML = lista.opciones.renderItem(p);
+  };
+  abrirExistencia({
+    id: id, nombre: p.nombre, existencia: p.existencia, um: p.um, unidades: p.unidades,
+    alCambiar: repintar,
+    alGuardar: function (hay) {
+      repintar(hay);
+      cerrarSheet('sheet-movimiento');
+      toast('Guardado. Stock: ' + numero(hay));
+    },
+  });
 }
 
 document.getElementById('input-busqueda').addEventListener('input', debounce(function () { lista.cargar(true); }, 300));

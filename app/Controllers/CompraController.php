@@ -167,6 +167,10 @@ class CompraController extends BaseController
     public function actualizar(int $id)
     {
         $data = $this->jsonInput();
+        $sucursalCompra = (int) Db::value("SELECT sucursal_id FROM compras WHERE compra_id = ? AND empresa_id = ?", [$id, $this->empresaId()]);
+        if ($aviso = $this->avisarCantidades($data, $sucursalCompra ?: (int) $this->sucursalId(), $id)) {
+            return $aviso;
+        }
         try {
             Db::begin();
             CompraService::actualizarPendiente($id, $data, ['empresa_id' => $this->empresaId(), 'sucursal_id' => $this->sucursalId()]);
@@ -314,6 +318,12 @@ class CompraController extends BaseController
             return $this->json(['error' => "El código '{$codigo}' ya está en uso."], 409);
         }
 
+        // Antes de crear: ¿no será uno que ya existe? La pantalla muestra la lista y reenvía con confirmar_nuevo
+        if (empty($data['confirmar_nuevo'])
+            && ($parecidos = \App\Libraries\ProductoService::parecidos($nombre, (int) $empresaId, (int) $this->sucursalId()))) {
+            return $this->json(['error' => 'Ya existe algo parecido. ¿Es uno de estos?', 'parecidos' => $parecidos], 409);
+        }
+
         try {
             Db::begin();
             $productoId = Db::insert('productos', [
@@ -351,6 +361,9 @@ class CompraController extends BaseController
     public function guardar()
     {
         $data = $this->jsonInput();
+        if ($aviso = $this->avisarCantidades($data, (int) $this->sucursalId())) {
+            return $aviso;
+        }
 
         try {
             Db::begin();
@@ -408,6 +421,16 @@ class CompraController extends BaseController
         AuditService::log('inventario.proveedor.crear_rapido', "Proveedor creado rápido desde compras: {$nombre}", $proveedorId, 'proveedor', [], $empresaId);
 
         return $this->json(['success' => true, 'proveedor' => ['id' => $proveedorId, 'nombre' => $nombre]]);
+    }
+
+    /** 409 con la lista si las cantidades o costos no cuadran y el usuario aún no lo confirmó. */
+    private function avisarCantidades(array $data, int $sucursalId, ?int $excluirCompraId = null)
+    {
+        if (!empty($data['confirmar_avisos']) || !is_array($data['items'] ?? null)) {
+            return null;
+        }
+        $avisos = CompraService::revisarCantidades($data['items'], $sucursalId, $excluirCompraId);
+        return $avisos ? $this->json(['error' => 'Revisa estas cantidades', 'avisos' => $avisos], 409) : null;
     }
 
     private function buscar(int $id): ?array

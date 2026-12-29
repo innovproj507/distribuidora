@@ -119,6 +119,7 @@ $v = fn (string $campo, $def = '') => old($campo, $def);
   <button type="submit" class="btn-primario mb-6">Crear producto</button>
 </form>
 <?php if (ver_costos()) echo view('partials/aviso_costo'); ?>
+<?= view('partials/aviso_parecidos', ['urlProducto' => '/m/productos/', 'trasFila' => false]) ?>
 
 <?php $this->endSection(); ?>
 

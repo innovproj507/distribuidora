@@ -12,6 +12,95 @@ namespace App\Libraries;
 final class CompraService
 {
     /**
+     * Avisos de "esto no cuadra" antes de guardar: cantidad o costo muy lejos de lo que se suele
+     * comprar en la tienda. No bloquea: la pantalla pregunta y reenvía. La API y los pedidos no lo usan.
+     * $items como los manda el formulario (misma conversión que guardarLineas).
+     *
+     * @return string[]
+     */
+    public static function revisarCantidades(array $items, int $sucursalId, ?int $excluirCompraId = null): array
+    {
+        $lineas = [];
+        foreach ($items as $item) {
+            $productoId = (int) ($item['producto_id'] ?? 0);
+            if ($productoId <= 0) continue;
+            $factor = max(1.0, (float) ($item['factor'] ?? 1));
+            if (!empty($item['unidad_id'])) {
+                $f = Db::value("SELECT factor_conversion FROM productos_unidades WHERE unidad_id = ? AND producto_id = ?", [(int) $item['unidad_id'], $productoId]);
+                if ($f !== null) $factor = (float) $f;
+            }
+            $lineas[] = [$productoId, (float) ($item['cantidad'] ?? 0) * $factor, (float) ($item['costo'] ?? 0) / $factor];
+        }
+        if (!$lineas) return [];
+
+        $ids    = array_values(array_unique(array_column($lineas, 0)));
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+
+        $productos = [];
+        foreach (Db::all(
+            "SELECT p.producto_id, p.nombre, p.unidad_medida, " . PrecioTienda::sqlCosto($sucursalId) . " AS costo_tienda
+             FROM productos p WHERE p.producto_id IN ({$marcas})",
+            $ids
+        ) as $p) {
+            $productos[(int) $p['producto_id']] = $p;
+        }
+
+        // Últimas 10 líneas de cada producto en la tienda (una sola consulta; se cortan aquí)
+        $historia = [];
+        foreach (Db::all(
+            "SELECT cd.producto_id, cd.cantidad, cd.costo
+             FROM compras_detalle cd JOIN compras c ON c.compra_id = cd.compra_id
+             WHERE c.sucursal_id = ? AND c.estado <> 'cancelada' AND c.compra_id <> ? AND cd.producto_id IN ({$marcas})
+             ORDER BY c.fecha_compra DESC, c.compra_id DESC, cd.detalle_id DESC",
+            [$sucursalId, (int) $excluirCompraId, ...$ids]
+        ) as $h) {
+            $pid = (int) $h['producto_id'];
+            if (count($historia[$pid] ?? []) < 10) $historia[$pid][] = $h;
+        }
+
+        $num    = fn (float $v): string => rtrim(rtrim(number_format($v, 2, '.', ','), '0'), '.');
+        $dinero = fn (float $v): string => '$' . preg_replace('/(\.\d{2}\d*?)0+$/', '$1', number_format($v, 4, '.', ','));
+        $verCosto = ver_costos();
+        $avisos   = [];
+
+        foreach ($lineas as [$productoId, $cantidad, $costo]) {
+            $p = $productos[$productoId] ?? null;
+            if (!$p) continue;
+            $anteriores = $historia[$productoId] ?? [];
+            $unidad = mb_strtolower(ProductoService::UNIDADES_MEDIDA[ProductoService::unidadMedida($p['unidad_medida'])][0]);
+            $plural = $unidad . (preg_match('/[aeiou]$/u', $unidad) ? 's' : 'es');
+            if ($unidad === 'galón') $plural = 'galones';
+
+            if (count($anteriores) >= 2) {
+                $normal = self::mediana(array_map(fn ($h) => (float) $h['cantidad'], $anteriores));
+                if ($normal > 0 && $cantidad > 5 * $normal) {
+                    $avisos[] = "{$p['nombre']}: normalmente entran {$num($normal)} {$plural} y pusiste {$num($cantidad)}.";
+                }
+            }
+
+            if (!$verCosto || $costo <= 0) continue;
+            $costos = array_values(array_filter(array_map(fn ($h) => (float) $h['costo'], $anteriores), fn ($c) => $c > 0));
+            $ref    = $costos ? self::mediana($costos) : (float) $p['costo_tienda'];
+            if ($ref <= 0) continue;
+            if ($costo > 4 * $ref) {
+                $avisos[] = "{$p['nombre']}: el costo suele ser {$dinero($ref)} por {$unidad} y pusiste {$dinero($costo)}. ¿Es el costo de la caja en vez del de la unidad?";
+            } elseif ($costo < $ref / 4) {
+                $avisos[] = "{$p['nombre']}: el costo suele ser {$dinero($ref)} por {$unidad} y pusiste {$dinero($costo)}. ¿Es el costo de una unidad o se dividió entre la caja?";
+            }
+        }
+
+        return $avisos;
+    }
+
+    private static function mediana(array $valores): float
+    {
+        sort($valores);
+        $n = count($valores);
+        $m = intdiv($n, 2);
+        return $n % 2 ? (float) $valores[$m] : ($valores[$m - 1] + $valores[$m]) / 2;
+    }
+
+    /**
      * $data: proveedor_id?, numero_factura?, fecha_compra?, notas?, subtotal?, itbms?, total?,
      *        guardar_como_pendiente?, items[{producto_id, cantidad, costo, deposito_id?, unidad_id?,
      *        factor?, itbms?, precio_a/b/c?, numero_lote?, fecha_vencimiento?, fecha_fabricacion?}]

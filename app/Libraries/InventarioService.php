@@ -53,6 +53,27 @@ final class InventarioService
         return $saldoNuevo;
     }
 
+    /**
+     * "Hay ahora": deja la existencia en lo contado, con una entrada o salida por la diferencia.
+     * (No usa el tipo 'ajuste': registrar() siempre lo resta.) El llamador abre y cierra la transacción.
+     *
+     * @return array{anterior: float, nuevo: float, diferencia: float}|null null si no existe el registro
+     */
+    public static function fijarExistencia(int $inventarioId, float $contado, string $motivo): ?array
+    {
+        $inv = Db::row("SELECT existencia FROM inventario WHERE inventario_id = ? FOR UPDATE", [$inventarioId]);
+        if (!$inv) {
+            return null;
+        }
+        $anterior   = (float) $inv['existencia'];
+        $diferencia = round($contado - $anterior, 2);
+        if ($diferencia == 0.0) {
+            return ['anterior' => $anterior, 'nuevo' => $anterior, 'diferencia' => 0.0];
+        }
+        $nuevo = self::registrar($inventarioId, $diferencia > 0 ? 'entrada' : 'salida', abs($diferencia), null, 'hay_ahora', $motivo);
+        return ['anterior' => $anterior, 'nuevo' => (float) $nuevo, 'diferencia' => $diferencia];
+    }
+
     /** Días antes del vencimiento en que el producto se marca "por vencer". */
     public const DIAS_AVISO_VENCIMIENTO = 30;
 
