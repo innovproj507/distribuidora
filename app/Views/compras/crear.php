@@ -367,7 +367,7 @@
                                                 <option :value="u.factor" :selected="u.factor == (item.factor || 1)"
                                                         x-text="u.factor > 1 ? u.nombre + ' (' + u.factor + ')' : u.nombre"></option>
                                             </template>
-                                            <option value="otra">Caja / bulto de…</option>
+                                            <option value="otra" x-text="esPeso(item) ? 'Saco de… (escribir ' + nombreBase(item).replace('libra', 'lb') + ')' : 'Caja / bulto de…'"></option>
                                         </select>
                                     </td>
                                     <td class="py-3 px-3 text-center">
@@ -819,6 +819,8 @@ function compraForm() {
             item.precio_escrito = false;
             this.recalcMargen(item);
         },
+        /** Producto que se vende por peso (libra, kg, onza): se compra en sacos. */
+        esPeso(item) { return ['libra', 'kg', 'onza'].includes(this.nombreBase(item)); },
         nombreBase(item) { return ((item.unidades || [])[0]?.nombre || 'Unidad').toLowerCase(); },
         nombrePres(item) { return ((item.unidades || []).find(u => u.factor == (item.factor || 1))?.nombre) || 'Unidad'; },
         unidadesBase(item) { return Math.round((parseFloat(item.cantidad) || 0) * (item.factor || 1) * 100) / 100; },
@@ -918,12 +920,15 @@ function compraForm() {
         // "Caja / bulto de…": presentación escrita a mano para esta compra (no crea nada en el producto)
         async elegirPresentacion(item, select) {
             if (select.value !== 'otra') { this.cambiarPresentacion(item, select.value); return; }
-            const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') ?? '').trim();
+            // Por peso (papas, arroz…): el saco trae N libras; si no, la caja trae N unidades
+            const peso = this.esPeso(item);
+            const pregunta = peso ? '¿Cuántas ' + this.plural(this.nombreBase(item)) + ' trae cada saco? (Ej.: 100)' : '¿Cuántas unidades trae cada caja o bulto?';
+            const texto = String(await Dialogo.pedir(pregunta, '') ?? '').trim();
             // "1,000" = mil; "12,5" = 12.5
             const n = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
             if (n > 1) {
                 if (!item.unidades.some(u => u.factor == n)) {
-                    item.unidades = [...item.unidades, { nombre: 'Caja', factor: n }].sort((a, b) => a.factor - b.factor);
+                    item.unidades = [...item.unidades, { nombre: peso ? 'Saco' : 'Caja', factor: n }].sort((a, b) => a.factor - b.factor);
                 }
                 this.cambiarPresentacion(item, n);
             }

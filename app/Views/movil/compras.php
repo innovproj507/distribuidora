@@ -288,17 +288,25 @@ function aplicarCaja() {
   cerrarCaja();
 }
 
+/** Producto que se vende por peso (libra, kg, onza): se compra en sacos. */
+function esPesoCompra(it) {
+  const base = String(((it.unidades || [])[0] || {}).nombre || '').toLowerCase();
+  return base === 'libra' || base === 'kg' || base === 'onza';
+}
+
 /** Cambiar de unidad a caja: la cantidad escrita se mantiene y el costo pasa a ser el de lo elegido. */
 async function cambiarPresentacionCompra(id, select) {
   const it = compra[id];
   let factor = parseFloat(select.value) || 1;
   if (select.value === 'otra') {
-    const texto = String(await Dialogo.pedir('¿Cuántas unidades trae cada caja o bulto?', '') || '').trim();
+    // Por peso (papas, arroz…): el saco trae N libras; si no, la caja trae N unidades
+    const peso = esPesoCompra(it);
+    const texto = String(await Dialogo.pedir(peso ? '¿Cuántas ' + (it.unidades[0].nombre.toLowerCase() === 'kg' ? 'kg' : it.unidades[0].nombre.toLowerCase() + 's') + ' trae cada saco? (Ej.: 100)' : '¿Cuántas unidades trae cada caja o bulto?', '') || '').trim();
     // "1,000" = mil; "12,5" = 12.5
     factor = Math.round(Number(/^\d{1,3}(,\d{3})+$/.test(texto) ? texto.replace(/,/g, '') : texto.replace(',', '.')) * 100) / 100;
     if (!(factor > 1)) { renderCompra(); return; }
     if (!it.unidades.some(function (u) { return u.factor === factor; })) {
-      it.unidades.push({ nombre: 'Caja', factor: factor });
+      it.unidades.push({ nombre: peso ? 'Saco' : 'Caja', factor: factor });
       it.unidades.sort(function (a, b) { return a.factor - b.factor; });
     }
   }
@@ -326,7 +334,7 @@ function renderCompra() {
         it.unidades.map(function (u) {
           return '<option value="' + u.factor + '"' + (u.factor === it.factor ? ' selected' : '') + '>' + esc(u.nombre) + (u.factor > 1 ? ' (' + numero(u.factor) + ')' : '') + '</option>';
         }).join('') +
-        '<option value="otra">Caja / bulto de…</option>' +
+        '<option value="otra">' + (esPesoCompra(it) ? 'Saco de… (escribir las libras)' : 'Caja / bulto de…') + '</option>' +
       '</select>' +
       '<div class="grid grid-cols-3 gap-2 items-end">' +
         '<div><label class="field-label">Cantidad</label>' +
