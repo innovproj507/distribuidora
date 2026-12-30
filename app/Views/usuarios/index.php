@@ -78,8 +78,8 @@ foreach ($usuarios as $u) {
         'supervisor' => 'Supervisor',
         'auditor'    => 'Auditor',
         'cajero'     => 'Cajero',
-        'vendedor'   => 'Vendedor (celular)',
-        'comprador'   => 'Comprador (celular)',
+        'vendedor'   => 'Vendedor',
+        'comprador'   => 'Comprador',
         'encargado'  => 'Encargado de tienda',
     ];
     ?>

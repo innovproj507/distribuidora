@@ -16,7 +16,9 @@ use CodeIgniter\HTTP\ResponseInterface;
  */
 class SoloMovilFilter implements FilterInterface
 {
-    public const ROLES = ['vendedor', 'comprador'];
+    // Vacío desde 2026-12-30 (decisión del dueño): todos los roles entran por web y por celular;
+    // lo que se ve depende del dispositivo (MovilAutoFilter / vista_movil()), no del rol.
+    public const ROLES = [];
 
     /** Prefijos de ruta permitidos (sin barra inicial). */
     private const PERMITIDAS = [
