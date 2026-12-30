@@ -17,7 +17,7 @@ use CodeIgniter\HTTP\Files\UploadedFile;
  *   Sumar gastos nunca cuenta doble: el adelanto ya fue un gasto y el pago guarda solo lo neto.
  * - Encargado (gastos.crear sin gastos.gestionar): solo efectivo de su propia caja abierta, con fecha
  *   de hoy. Gerente (gastos.gestionar): cualquier forma de pago y fecha, colaboradores y anular.
- * - Pago por día o viaje (JORNAL: motorista, ayudante, marinero): pagarPersonal(), un gasto por persona.
+ * - Pago por día o viaje (JORNAL: motorista, ayudante, marinero, chofer): pagarPersonal(), un gasto por persona.
  *   "Lo deja guardado" (solo gerente): gasto con forma GUARDADO, sin caja, y un cobro 'PAGO GUARDADO' que
  *   queda como saldo a favor en su cuenta de cliente. El gasto se cuenta una sola vez, el día trabajado.
  */
@@ -29,6 +29,7 @@ final class GastoService
         'motorista'       => ['Motorista',                      'fa-ship',              'bg-cyan-50 text-cyan-700'],
         'ayudante'        => ['Ayudante',                       'fa-people-carry-box',  'bg-teal-50 text-teal-700'],
         'marinero'        => ['Marinero',                       'fa-anchor',            'bg-blue-50 text-blue-700'],
+        'chofer'          => ['Chofer',                         'fa-id-card',           'bg-slate-100 text-slate-700'],
         'transporte'      => ['Transporte / flete',             'fa-truck',             'bg-sky-50 text-sky-700'],
         'servicios'       => ['Luz, agua, internet, teléfono',  'fa-bolt',              'bg-yellow-50 text-yellow-700'],
         'alquiler'        => ['Alquiler',                       'fa-house',             'bg-indigo-50 text-indigo-700'],
@@ -42,7 +43,7 @@ final class GastoService
     public const FORMAS = ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA', 'CHEQUE', 'TARJETA'];
 
     /** Trabajos que se pagan por día o viaje. */
-    public const JORNAL = ['motorista', 'ayudante', 'marinero'];
+    public const JORNAL = ['motorista', 'ayudante', 'marinero', 'chofer'];
 
     /** forma_pago de un pago que la persona deja guardado. No va en FORMAS: no es una forma de pagar. */
     public const GUARDADO = 'GUARDADO';
