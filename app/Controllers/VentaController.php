@@ -582,16 +582,29 @@ class VentaController extends BaseController
         $q      = trim((string) ($this->request->getGet('q') ?? ''));
         $where  = "v.sucursal_id = ? AND v.estado <> 'anulada'";
         $params = [$this->sucursalId()];
+        // Producto que coincide (nombre con todas las palabras, o código / código de barras exacto):
+        // sirve cuando el cliente trae el producto pero no la factura
+        $condProd = '';
+        $pProd    = [];
         if ($q !== '') {
-            $where .= ' AND (v.numero_factura LIKE ? OR c.nombre LIKE ?)';
-            $params[] = "%{$q}%";
-            $params[] = "%{$q}%";
+            $palabras = array_slice(array_filter(preg_split('/\s+/', $q)), 0, 5);
+            $condProd = '(p.codigo = ? OR p.codigo_barras = ?' . ($palabras ? ' OR (' . implode(' AND ', array_fill(0, count($palabras), 'p.nombre LIKE ?')) . ')' : '') . ')';
+            $pProd    = [$q, $q, ...array_map(fn ($w) => "%{$w}%", $palabras)];
+            $where   .= " AND (v.numero_factura LIKE ? OR c.nombre LIKE ?
+                          OR EXISTS (SELECT 1 FROM ventas_detalle d JOIN productos p ON p.producto_id = d.producto_id
+                                      WHERE d.venta_id = v.venta_id AND {$condProd}))";
+            array_push($params, "%{$q}%", "%{$q}%", ...$pProd);
         }
+        $lleva = $condProd !== ''
+            ? "(SELECT GROUP_CONCAT(CONCAT(p.nombre, ' × ', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM d.cantidad)), IF(d.unidad_nombre IS NULL OR d.unidad_nombre = '', '', CONCAT(' ', d.unidad_nombre))) SEPARATOR ', ')
+                 FROM ventas_detalle d JOIN productos p ON p.producto_id = d.producto_id
+                WHERE d.venta_id = v.venta_id AND {$condProd}) AS lleva,"
+            : 'NULL AS lleva,';
         $filas = Db::all(
-            "SELECT v.venta_id, v.numero_factura, v.fecha, v.total, c.nombre AS cliente
+            "SELECT v.venta_id, v.numero_factura, v.fecha, v.total, {$lleva} c.nombre AS cliente
              FROM ventas v LEFT JOIN clientes c ON v.cliente_id = c.cliente_id
-             WHERE {$where} ORDER BY v.venta_id DESC LIMIT " . ($q !== '' ? 25 : 15),
-            $params
+             WHERE {$where} ORDER BY v.venta_id DESC LIMIT " . ($q !== '' ? 30 : 15),
+            [...$pProd, ...$params]
         );
         foreach ($filas as &$f) {
             $f['fecha'] = date('d/m/Y h:i a', strtotime((string) $f['fecha']));

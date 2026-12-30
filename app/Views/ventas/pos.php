@@ -201,10 +201,10 @@
                                 class="hidden absolute top-full mt-2 left-0 w-[440px] bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
                                 <div class="px-4 py-3 bg-red-50 border-b border-red-100">
                                     <div class="text-sm font-bold text-red-800"><i class="fas fa-rotate-left mr-1"></i> ¿De qué factura es la devolución?</div>
-                                    <div class="text-[11px] text-red-700 mt-0.5">Elige la factura; se abre y ahí pulsas «Devolver» en el producto.</div>
+                                    <div class="text-[11px] text-red-700 mt-0.5">¿No tiene la factura? Escribe o escanea el producto y salen las facturas que lo llevan. Se abre y ahí pulsas «Devolver».</div>
                                 </div>
                                 <div class="px-3 py-2 border-b border-gray-100">
-                                    <input type="text" id="buscar-devolucion" placeholder="Número de factura o nombre del cliente..." autocomplete="off"
+                                    <input type="text" id="buscar-devolucion" placeholder="Factura, cliente o producto (nombre, código o escanear)..." autocomplete="off"
                                         class="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 bg-gray-50">
                                 </div>
                                 <div id="lista-devolucion" class="max-h-80 overflow-y-auto divide-y divide-gray-50"></div>
@@ -1631,7 +1631,8 @@
                         lista.innerHTML = v.map(function (x) {
                             return '<a href="/ventas/venta/' + parseInt(x.venta_id, 10) + '" target="_blank" class="flex items-center justify-between px-4 py-2.5 hover:bg-red-50">' +
                                 '<div><div class="text-xs font-bold text-slate-700">' + escHtml(x.numero_factura) + '</div>' +
-                                '<div class="text-[11px] text-gray-500">' + escHtml(x.cliente || 'Consumidor final') + ' · ' + escHtml(x.fecha) + '</div></div>' +
+                                '<div class="text-[11px] text-gray-500">' + escHtml(x.cliente || 'Consumidor final') + ' · ' + escHtml(x.fecha) + '</div>' +
+                                (x.lleva ? '<div class="text-[11px] text-emerald-700 font-semibold"><i class="fas fa-box"></i> ' + escHtml(x.lleva) + '</div>' : '') + '</div>' +
                                 '<div class="text-right"><div class="text-sm font-bold text-slate-800">$' + Number(x.total).toFixed(2) + '</div>' +
                                 '<div class="text-[11px] text-red-600 font-semibold">Abrir <i class="fas fa-arrow-up-right-from-square"></i></div></div></a>';
                         }).join('');
