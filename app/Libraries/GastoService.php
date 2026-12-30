@@ -17,12 +17,18 @@ use CodeIgniter\HTTP\Files\UploadedFile;
  *   Sumar gastos nunca cuenta doble: el adelanto ya fue un gasto y el pago guarda solo lo neto.
  * - Encargado (gastos.crear sin gastos.gestionar): solo efectivo de su propia caja abierta, con fecha
  *   de hoy. Gerente (gastos.gestionar): cualquier forma de pago y fecha, colaboradores y anular.
+ * - Pago por día o viaje (JORNAL: motorista, ayudante, marinero): pagarPersonal(), un gasto por persona.
+ *   "Lo deja guardado" (solo gerente): gasto con forma GUARDADO, sin caja, y un cobro 'PAGO GUARDADO' que
+ *   queda como saldo a favor en su cuenta de cliente. El gasto se cuenta una sola vez, el día trabajado.
  */
 final class GastoService
 {
     public const TIPOS = [
         'salario'         => ['Pago de quincena',               'fa-user-check',        'bg-emerald-50 text-emerald-700'],
         'adelanto'        => ['Adelanto / vale',                'fa-hand-holding-dollar','bg-amber-50 text-amber-700'],
+        'motorista'       => ['Motorista',                      'fa-ship',              'bg-cyan-50 text-cyan-700'],
+        'ayudante'        => ['Ayudante',                       'fa-people-carry-box',  'bg-teal-50 text-teal-700'],
+        'marinero'        => ['Marinero',                       'fa-anchor',            'bg-blue-50 text-blue-700'],
         'transporte'      => ['Transporte / flete',             'fa-truck',             'bg-sky-50 text-sky-700'],
         'servicios'       => ['Luz, agua, internet, teléfono',  'fa-bolt',              'bg-yellow-50 text-yellow-700'],
         'alquiler'        => ['Alquiler',                       'fa-house',             'bg-indigo-50 text-indigo-700'],
@@ -34,6 +40,38 @@ final class GastoService
     ];
 
     public const FORMAS = ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA', 'CHEQUE', 'TARJETA'];
+
+    /** Trabajos que se pagan por día o viaje. */
+    public const JORNAL = ['motorista', 'ayudante', 'marinero'];
+
+    /** forma_pago de un pago que la persona deja guardado. No va en FORMAS: no es una forma de pagar. */
+    public const GUARDADO = 'GUARDADO';
+
+    public static function nombreForma(string $forma): string
+    {
+        return $forma === self::GUARDADO ? 'Guardado (depósito)' : ucfirst(strtolower($forma));
+    }
+
+    /** Nombre sin acentos, mayúsculas ni espacios dobles, para reconocer a la misma persona. */
+    public static function nombreNormalizado(string $nombre): string
+    {
+        $t = strtr(mb_strtolower($nombre), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n', 'à' => 'a', 'è' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u']);
+        return trim((string) preg_replace('/\s+/u', ' ', $t));
+    }
+
+    /** Trabajo que se preselecciona al pagarle a un colaborador: su cargo, o lo último que se le pagó. */
+    public static function trabajoDe(array $colaborador): string
+    {
+        $cargo = self::nombreNormalizado((string) ($colaborador['cargo'] ?? ''));
+        if (in_array($cargo, self::JORNAL, true)) {
+            return $cargo;
+        }
+        $ultimo = (string) Db::value(
+            "SELECT tipo FROM gastos WHERE colaborador_id = ? AND tipo IN ('" . implode("', '", self::JORNAL) . "') AND estado = 'activo' ORDER BY gasto_id DESC LIMIT 1",
+            [$colaborador['colaborador_id']]
+        );
+        return $ultimo !== '' ? $ultimo : 'ayudante';
+    }
 
     public static function numero(int $id): string
     {
@@ -111,7 +149,7 @@ final class GastoService
     public static function registrar(array $d, int $empresaId, int $sucursalId, bool $gestionar, ?UploadedFile $foto = null): int
     {
         $tipo = (string) ($d['tipo'] ?? '');
-        if (!isset(self::TIPOS[$tipo]) || $tipo === 'salario') {
+        if (!isset(self::TIPOS[$tipo]) || $tipo === 'salario' || in_array($tipo, self::JORNAL, true)) {
             throw new \RuntimeException('Elige el tipo de gasto.');
         }
         $colaboradorId = (int) ($d['colaborador_id'] ?? 0) ?: null;
@@ -136,6 +174,221 @@ final class GastoService
             'referencia'     => (string) ($d['referencia'] ?? ''),
             'colaborador_id' => $colaboradorId,
         ], $empresaId, $sucursalId, $gestionar, $foto);
+    }
+
+    /**
+     * Paga (o deja guardado) el trabajo de un día o viaje a varias personas: un gasto por persona.
+     * El llamador abre y cierra la transacción. Lanza RuntimeException nombrando a la persona.
+     *
+     * @param array $d personas[] = {trabajo, colaborador_id | 'nuevo', nombre (si es nuevo), monto, guardar,
+     *                 cliente ('nueva' | cliente_id, solo si guarda y no tiene cuenta)}; comunes: forma_pago,
+     *                 de_caja, fecha, descripcion, referencia
+     * @param int[] $sucursales tiendas visibles para el gerente (sin gestionar solo cuenta la activa)
+     * @return array<int, array{gasto_id:int, persona:string, colaborador_id:int, trabajo:string, monto:float,
+     *               guardado:bool, forma_pago:string, caja_id:?int, bajo_deuda:float}>
+     */
+    public static function pagarPersonal(array $d, int $empresaId, int $sucursalId, bool $gestionar, ?UploadedFile $foto = null, array $sucursales = []): array
+    {
+        $filas = [];
+        foreach ((array) ($d['personas'] ?? []) as $f) {
+            $f = (array) $f;
+            if (trim((string) ($f['colaborador_id'] ?? '')) !== '' || trim((string) ($f['nombre'] ?? '')) !== '' || trim((string) ($f['monto'] ?? '')) !== '') {
+                $filas[] = $f;
+            }
+        }
+        if (!$filas) {
+            throw new \RuntimeException('Agrega a quién se le paga.');
+        }
+        if (count($filas) > 20) {
+            throw new \RuntimeException('Son demasiadas personas: máximo 20 por vez.');
+        }
+
+        $visibles = $gestionar && $sucursales ? array_map('intval', $sucursales) : [$sucursalId];
+        $colabs   = [];
+        $porNombre = [];
+        foreach (Db::all(
+            "SELECT c.*, b.nombre AS sucursal FROM colaboradores c LEFT JOIN branches b ON b.sucursal_id = c.sucursal_id
+             WHERE c.empresa_id = ? AND c.activo = 1 ORDER BY c.colaborador_id",
+            [$empresaId]
+        ) as $c) {
+            $colabs[(int) $c['colaborador_id']] = $c;
+            $porNombre[self::nombreNormalizado((string) $c['nombre'])][] = $c;
+        }
+
+        // Primero se revisa todo; después se escribe
+        $listas   = [];
+        $vistas   = [];
+        $cuentas  = [];
+        foreach ($filas as $i => $f) {
+            $id     = trim((string) ($f['colaborador_id'] ?? ''));
+            $nombre = trim((string) preg_replace('/\s+/u', ' ', (string) ($f['nombre'] ?? '')));
+            $colab  = null;
+            if ($id === 'nuevo') {
+                if (preg_match_all('/\p{L}/u', $nombre) < 2) {
+                    throw new \RuntimeException('Persona ' . ($i + 1) . ': escribe el nombre.');
+                }
+                $nombre = mb_substr($nombre, 0, 120);
+                $iguales = $porNombre[self::nombreNormalizado($nombre)] ?? [];
+                foreach ($iguales as $c) {
+                    if ((int) $c['sucursal_id'] === $sucursalId) {
+                        $colab = $c;
+                        break;
+                    }
+                }
+                if (!$colab && $iguales) {
+                    throw new \RuntimeException($nombre . ': ya está como colaborador en ' . ($iguales[0]['sucursal'] ?: 'otra tienda') . '. Elígelo de la lista en vez de crearlo de nuevo.');
+                }
+            } else {
+                $colab = $colabs[(int) $id] ?? null;
+                if (!$colab || !in_array((int) $colab['sucursal_id'], $visibles, true)) {
+                    throw new \RuntimeException('Persona ' . ($i + 1) . ': elige quién es.');
+                }
+            }
+            if ($colab) {
+                $nombre = (string) $colab['nombre'];
+            }
+
+            $clave = $colab ? 'c' . $colab['colaborador_id'] : 'n' . self::nombreNormalizado($nombre);
+            if (isset($vistas[$clave])) {
+                throw new \RuntimeException($nombre . ' está dos veces. Deja una sola fila con el total.');
+            }
+            $vistas[$clave] = true;
+
+            $trabajo = (string) ($f['trabajo'] ?? '');
+            if (!in_array($trabajo, self::JORNAL, true)) {
+                throw new \RuntimeException($nombre . ': elige qué trabajo hizo.');
+            }
+            $texto = str_replace(',', '.', trim((string) ($f['monto'] ?? '')));
+            $monto = is_numeric($texto) ? round((float) $texto, 2) : 0.0;
+            if ($monto <= 0 || $monto > 100000) {
+                throw new \RuntimeException($nombre . ': escribe un monto mayor que cero.');
+            }
+
+            $guardar   = !empty($f['guardar']);
+            $clienteId = null;
+            $crear     = false;
+            if ($guardar) {
+                if (!$gestionar) {
+                    throw new \RuntimeException($nombre . ': solo el gerente puede dejar un pago guardado.');
+                }
+                if ($colab && $colab['cliente_id']
+                    && Db::value("SELECT cliente_id FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$colab['cliente_id'], $empresaId])) {
+                    $clienteId = (int) $colab['cliente_id'];
+                } else {
+                    $elegido = trim((string) ($f['cliente'] ?? ''));
+                    if ($elegido === 'nueva') {
+                        $crear = true;
+                    } elseif ((int) $elegido > 0) {
+                        $clienteId = (int) $elegido;
+                        if (!Db::value("SELECT cliente_id FROM clientes WHERE cliente_id = ? AND empresa_id = ? AND estado = 'activo'", [$clienteId, $empresaId])) {
+                            throw new \RuntimeException($nombre . ': esa cuenta de cliente no existe o está inactiva.');
+                        }
+                        $otro = Db::value("SELECT nombre FROM colaboradores WHERE cliente_id = ? AND empresa_id = ? AND colaborador_id <> ? LIMIT 1",
+                            [$clienteId, $empresaId, $colab['colaborador_id'] ?? 0]);
+                        if ($otro) {
+                            throw new \RuntimeException($nombre . ': esa cuenta de cliente ya es de ' . $otro . '.');
+                        }
+                    } else {
+                        throw new \RuntimeException('Elige la cuenta de cliente de ' . $nombre . '.');
+                    }
+                }
+                if ($clienteId) {
+                    if (isset($cuentas[$clienteId])) {
+                        throw new \RuntimeException($nombre . ' y ' . $cuentas[$clienteId] . ' no pueden usar la misma cuenta de cliente.');
+                    }
+                    $cuentas[$clienteId] = $nombre;
+                }
+            }
+            $listas[] = compact('colab', 'nombre', 'trabajo', 'monto', 'guardar', 'clienteId', 'crear');
+        }
+
+        // La foto del recibo va en el primer pago que se entrega (si todo queda guardado, en el primero)
+        $conFoto = 0;
+        foreach ($listas as $i => $f) {
+            if (!$f['guardar']) {
+                $conFoto = $i;
+                break;
+            }
+        }
+
+        $hechos = [];
+        foreach ($listas as $i => $f) {
+            try {
+                $hechos[] = self::pagarUno($f, $d, $empresaId, $sucursalId, $gestionar, $i === $conFoto ? $foto : null);
+            } catch (\CodeIgniter\Database\Exceptions\DatabaseException $e) {
+                throw $e;
+            } catch (\RuntimeException $e) {
+                throw new \RuntimeException($f['nombre'] . ': ' . $e->getMessage());
+            }
+        }
+        return $hechos;
+    }
+
+    private static function pagarUno(array $f, array $d, int $empresaId, int $sucursalId, bool $gestionar, ?UploadedFile $foto): array
+    {
+        $colab = $f['colab'];
+        if ($colab) {
+            $colaboradorId = (int) $colab['colaborador_id'];
+        } else {
+            $colaboradorId = Db::insert('colaboradores', [
+                'empresa_id' => $empresaId, 'sucursal_id' => $sucursalId, 'nombre' => $f['nombre'],
+                'cargo' => self::TIPOS[$f['trabajo']][0], 'sueldo_quincenal' => 0, 'por_dia' => 1, 'activo' => 1,
+            ]);
+            AuditService::log('colaboradores.crear', "{$f['nombre']}: cobra por día o viaje (" . self::TIPOS[$f['trabajo']][0] . ')', $colaboradorId, 'colaborador', [], $empresaId);
+        }
+
+        $gastoId = self::guardar([
+            'tipo'           => $f['trabajo'],
+            'monto'          => $f['monto'],
+            'forma_pago'     => (string) ($d['forma_pago'] ?? 'EFECTIVO'),
+            'guardado'       => $f['guardar'],
+            'de_caja'        => !empty($d['de_caja']),
+            'fecha'          => (string) ($d['fecha'] ?? ''),
+            'descripcion'    => (string) ($d['descripcion'] ?? ''),
+            'referencia'     => $f['guardar'] ? '' : (string) ($d['referencia'] ?? ''),
+            'colaborador_id' => $colaboradorId,
+        ], $empresaId, $sucursalId, $gestionar, $foto); // el gasto es de la tienda activa: la persona puede ayudar a varias
+
+        $bajoDeuda = 0.0;
+        if ($f['guardar']) {
+            $clienteId = $f['clienteId'];
+            if ($f['crear']) {
+                $clienteId = self::crearCuenta($f['nombre'], (string) ($colab['telefono'] ?? ''), $empresaId);
+            }
+            // Bloquea la cuenta (aplicarFavor lo exige)
+            Db::row("SELECT cliente_id FROM clientes WHERE cliente_id = ? AND empresa_id = ? FOR UPDATE", [$clienteId, $empresaId]);
+            Db::update('colaboradores', ['cliente_id' => $clienteId], ['colaborador_id' => $colaboradorId]);
+            $cobro = CobroService::registrar(
+                $clienteId, $f['monto'], 'PAGO GUARDADO', null,
+                'Pago guardado ' . self::numero($gastoId) . ': ' . self::nombreTipo($f['trabajo']),
+                ['empresa_id' => $empresaId, 'sucursal_id' => $sucursalId, 'sin_dinero' => 'PAGO GUARDADO']
+            );
+            Db::update('gastos', ['cobro_id' => $cobro['cobro_id']], ['gasto_id' => $gastoId]);
+            // Si debía algo, lo guardado baja primero su deuda
+            $bajoDeuda = round(array_sum(array_column(CobroService::aplicarFavor($clienteId, $empresaId), 'monto')), 2);
+            // Esa parte es un abono normal, no saldo gastado después: así el gasto se puede anular y la deuda vuelve
+            Db::update('cobros_ventas', ['de_favor' => 0], ['cobro_id' => $cobro['cobro_id']]);
+        }
+
+        $g = Db::row("SELECT forma_pago, caja_id FROM gastos WHERE gasto_id = ?", [$gastoId]);
+        return [
+            'gasto_id' => $gastoId, 'persona' => $f['nombre'], 'colaborador_id' => $colaboradorId, 'trabajo' => $f['trabajo'],
+            'monto' => $f['monto'], 'guardado' => $f['guardar'], 'forma_pago' => (string) ($g['forma_pago'] ?? ''),
+            'caja_id' => !empty($g['caja_id']) ? (int) $g['caja_id'] : null, 'bajo_deuda' => $bajoDeuda,
+        ];
+    }
+
+    /** Cuenta de cliente nueva para un colaborador (sin crédito), con el código automático de clientes. */
+    private static function crearCuenta(string $nombre, string $telefono, int $empresaId): int
+    {
+        $id = Db::insert('clientes', [
+            'empresa_id' => $empresaId, 'codigo' => NumeracionService::siguiente('cliente', $empresaId), 'nombre' => $nombre,
+            'tipo' => 'natural', 'ruc' => '', 'dv' => '', 'direccion' => '', 'telefono' => $telefono, 'email' => '',
+            'limite_credito' => 0, 'dias_credito' => 0, 'itbms' => 7.00, 'estado' => 'activo', 'saldo' => 0,
+            'vendedor_id' => Auth::id(), 'fecha_registro' => date('Y-m-d H:i:s'),
+        ]);
+        AuditService::log('clientes.crear', "Cliente creado: {$nombre} (cuenta de colaborador para guardar su pago)", $id, 'cliente', [], $empresaId);
+        return $id;
     }
 
     /**
@@ -207,8 +460,14 @@ final class GastoService
         return $id;
     }
 
-    /** Anula un gasto (gerente). Si salió de una caja abierta, devuelve el dinero con una entrada. */
-    public static function anular(int $gastoId, int $empresaId, string $motivo): array
+    /**
+     * Anula un gasto (gerente). Si salió de una caja abierta, devuelve el dinero con una entrada; si quedó
+     * guardado, quita ese saldo de la cuenta de la persona (no se puede si ya lo usó o se le entregó).
+     *
+     * @param int[] $sucursales tiendas del usuario
+     * @param ?int  $clienteId  CobroService::clienteDeCobro() del gasto, leído antes de abrir la transacción
+     */
+    public static function anular(int $gastoId, int $empresaId, string $motivo, array $sucursales = [], ?int $clienteId = null): array
     {
         $g = Db::row("SELECT * FROM gastos WHERE gasto_id = ? AND empresa_id = ? FOR UPDATE", [$gastoId, $empresaId]);
         if (!$g || $g['estado'] !== 'activo') {
@@ -226,6 +485,25 @@ final class GastoService
                 throw new \RuntimeException('El dinero salió de la caja #' . $g['caja_id'] . ', que ya se cerró. Si lo devolvieron, regístralo como entrada en la caja de hoy.');
             }
             CajaService::movimiento((int) $g['caja_id'], 'entrada', (float) $g['monto'], 'Anulación de gasto ' . self::numero($gastoId));
+        }
+        if ($g['cobro_id']) {
+            $cobroId = (int) $g['cobro_id'];
+            try {
+                CobroService::anular($cobroId, trim($motivo), [
+                    'empresa_id'  => $empresaId,
+                    'sucursales'  => $sucursales ?: [(int) $g['sucursal_id']],
+                    'cliente_id'  => $clienteId ?? CobroService::clienteDeCobro($cobroId),
+                    'desde_gasto' => true,
+                ]);
+            } catch (\CodeIgniter\Database\Exceptions\DatabaseException $e) {
+                throw $e;
+            } catch (\RuntimeException $e) {
+                $co = Db::row("SELECT monto, a_favor FROM cobros WHERE cobro_id = ?", [$cobroId]);
+                if ($co && (float) $co['a_favor'] < (float) $co['monto'] - 0.004) {
+                    throw new \RuntimeException('No se puede anular ' . self::numero($gastoId) . ': lo guardado ya se usó (en mercancía o para bajar su deuda) o ya se le entregó. ' . $e->getMessage());
+                }
+                throw new \RuntimeException('No se puede anular ' . self::numero($gastoId) . '. ' . $e->getMessage());
+            }
         }
         Db::update('gastos', [
             'estado' => 'anulado', 'anulado_por' => Auth::id(), 'anulado_en' => date('Y-m-d H:i:s'),
@@ -245,9 +523,14 @@ final class GastoService
         if ($monto < 0 || ($monto == 0.0 && empty($d['permitir_cero']))) {
             throw new \RuntimeException('El monto debe ser mayor que cero.');
         }
-        $forma = strtoupper(trim((string) $d['forma_pago']));
-        if (!in_array($forma, self::FORMAS, true)) {
+        // Guardado solo lo marca pagarPersonal(): la forma que llega de la pantalla nunca puede ser GUARDADO
+        $guardado = !empty($d['guardado']);
+        $forma    = $guardado ? self::GUARDADO : strtoupper(trim((string) $d['forma_pago']));
+        if (!$guardado && !in_array($forma, self::FORMAS, true)) {
             throw new \RuntimeException('Forma de pago no válida.');
+        }
+        if ($guardado && !$gestionar) {
+            throw new \RuntimeException('Solo el gerente puede dejar un pago guardado.');
         }
         $deCaja = $forma === 'EFECTIVO' && !empty($d['de_caja']) && $monto > 0;
 

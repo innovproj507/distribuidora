@@ -7,15 +7,17 @@ namespace App\Controllers;
 use App\Libraries\AuditService;
 use App\Libraries\Auth;
 use App\Libraries\CajaService;
+use App\Libraries\CobroService;
 use App\Libraries\Db;
 use App\Libraries\GastoService;
+use CodeIgniter\Database\Exceptions\DatabaseException;
 
 /**
  * Gastos y pago de colaboradores (web). Lógica en GastoService.
  *  /gastos                 lista del mes con totales por tipo (y resultado del mes con costos.ver)
- *  /gastos/nuevo           gasto o adelanto
+ *  /gastos/nuevo           gasto, adelanto o pago por día/viaje (varias personas; se paga o queda guardado)
  *  /gastos/pagar           pago de quincena (sueldo − adelantos)
- *  /gastos/colaboradores   lista, alta/edición (gastos.gestionar) y ficha con su historial
+ *  /gastos/colaboradores   lista, alta/edición (gastos.gestionar), ficha con su historial y entregar lo guardado
  */
 class GastoController extends BaseController
 {
@@ -92,9 +94,42 @@ class GastoController extends BaseController
 
     public function nuevo(): string
     {
-        return $this->render('gastos.nuevo', $this->datosFormulario() + [
+        $datos = $this->datosFormulario();
+
+        // Pago por día o viaje: las personas que cobran así, con lo que tienen guardado y deben
+        $gestionar = $datos['gestionar'];
+        $cuentas   = [];
+        if ($gestionar) {
+            foreach (CobroService::clientesConSaldos((int) $this->empresaId()) as $cl) {
+                $cuentas[(int) $cl['cliente_id']] = $cl;
+            }
+        }
+        $personas = [];
+        $ligadas  = [];
+        foreach (Db::all("SELECT cliente_id FROM colaboradores WHERE empresa_id = ? AND cliente_id IS NOT NULL", [$this->empresaId()]) as $r) {
+            $ligadas[(int) $r['cliente_id']] = true;
+        }
+        foreach ($datos['colabsLista'] as $c) {
+            if (!(int) $c['por_dia']) continue;
+            $cl = $c['cliente_id'] ? ($cuentas[(int) $c['cliente_id']] ?? null) : null;
+            $personas[] = [
+                'id' => (string) $c['colaborador_id'], 'nombre' => $c['nombre'], 'tienda' => (string) $c['sucursal'],
+                'cuenta' => $cl !== null, 'favor' => $cl ? (float) $cl['favor'] : 0, 'debe' => $cl ? (float) $cl['saldo_pendiente'] : 0,
+            ];
+        }
+        $clientes = [];
+        foreach ($cuentas as $id => $cl) {
+            if ($cl['estado'] === 'activo' && !isset($ligadas[$id])) {
+                $clientes[] = ['id' => (string) $id, 'nombre' => $cl['nombre'], 'debe' => (float) $cl['saldo_pendiente']];
+            }
+        }
+
+        return $this->render('gastos.nuevo', $datos + [
+            'personas'      => $personas,
+            'clientes'      => $clientes,
+            'jornal'        => GastoService::JORNAL,
             'page_title'    => 'Registrar gasto',
-            'page_subtitle' => 'Adelanto, transporte, luz, compras menores…',
+            'page_subtitle' => 'Adelanto, pago por viaje, transporte, luz, compras menores…',
             'tipoInicial'   => (string) ($this->request->getGet('tipo') ?? ''),
             'colabInicial'  => (int) ($this->request->getGet('colaborador') ?? 0),
         ]);
@@ -102,27 +137,93 @@ class GastoController extends BaseController
 
     public function guardar()
     {
-        try {
-            Db::begin();
-            $id = GastoService::registrar(
-                (array) $this->request->getPost(), (int) $this->empresaId(), (int) $this->sucursalId(),
-                Auth::can('gastos.gestionar'), $this->request->getFile('foto')
-            );
-            Db::commit();
-        } catch (\RuntimeException $e) {
-            Db::rollback();
-            $this->error($e->getMessage());
+        if (in_array((string) $this->request->getPost('tipo'), GastoService::JORNAL, true)) {
+            return $this->guardarPersonal();
+        }
+        $hecho = $this->enTransaccion(fn () => GastoService::registrar(
+            (array) $this->request->getPost(), (int) $this->empresaId(), (int) $this->sucursalId(),
+            Auth::can('gastos.gestionar'), $this->request->getFile('foto')
+        ));
+        if ($hecho === null) {
             return redirect()->back()->withInput();
         }
-        $g = Db::row("SELECT * FROM gastos WHERE gasto_id = ?", [$id]);
+        $id = (int) $hecho['r'];
+        $g  = Db::row("SELECT * FROM gastos WHERE gasto_id = ?", [$id]);
         AuditService::log('gastos.crear', GastoService::numero($id) . ': ' . GastoService::nombreTipo($g['tipo']) . ' $' . number_format((float) $g['monto'], 2) . ' (' . $g['forma_pago'] . ($g['caja_id'] ? ', caja #' . $g['caja_id'] : '') . ')', $id, 'gasto', [], $this->empresaId());
         $this->success('Gasto ' . GastoService::numero($id) . ' registrado' . ($g['caja_id'] ? ' y descontado de tu caja.' : '.'));
         return redirect()->to($this->request->getPost('otro') ? '/gastos/nuevo?tipo=' . $g['tipo'] : '/gastos');
     }
 
+    /** Pago por día o viaje a una o varias personas (ver GastoService::pagarPersonal). */
+    private function guardarPersonal()
+    {
+        $hecho = $this->enTransaccion(fn () => GastoService::pagarPersonal(
+            (array) $this->request->getPost(), (int) $this->empresaId(), (int) $this->sucursalId(),
+            Auth::can('gastos.gestionar'), $this->request->getFile('foto'), $this->sucursalesIds()
+        ));
+        if ($hecho === null) {
+            return redirect()->back()->withInput();
+        }
+
+        $m = fn (float $v): string => '$' . number_format($v, 2);
+        $pagado = $guardado = $deuda = 0.0;
+        $pagados = $guardados = $deudas = [];
+        foreach ($hecho['r'] as $h) {
+            $numero = GastoService::numero($h['gasto_id']);
+            AuditService::log('gastos.crear', $numero . ': ' . GastoService::nombreTipo($h['trabajo']) . ' – ' . $h['persona'] . ' ' . $m($h['monto'])
+                . ($h['guardado'] ? ' (quedó guardado)' : ' (' . $h['forma_pago'] . ($h['caja_id'] ? ', caja #' . $h['caja_id'] : '') . ')'),
+                $h['gasto_id'], 'gasto', [], $this->empresaId());
+            if ($h['guardado']) {
+                $guardado += $h['monto'];
+                $guardados[] = $h['persona'] . ' ' . $m($h['monto']);
+            } else {
+                $pagado += $h['monto'];
+                $pagados[] = $h['persona'] . ' ' . $m($h['monto']);
+            }
+            if ($h['bajo_deuda'] > 0) {
+                $deudas[] = $h['persona'] . ' ' . $m($h['bajo_deuda']);
+            }
+        }
+        $partes = [];
+        if ($pagados) $partes[] = 'Pagado ' . $m($pagado) . ' (' . implode(', ', $pagados) . ').';
+        if ($guardados) $partes[] = 'Guardado ' . $m($guardado) . ' (' . implode(', ', $guardados) . ').';
+        if ($deudas) $partes[] = 'Como debían, lo guardado bajó su deuda: ' . implode(', ', $deudas) . '.';
+        $this->success(implode(' ', $partes));
+
+        return redirect()->to($this->request->getPost('otro') ? '/gastos/nuevo?tipo=' . $this->request->getPost('tipo') : '/gastos');
+    }
+
+    /** POST /gastos/colaboradores/{id}/entregar {monto, forma_pago, de_caja, nota} — entrega (parte de) lo guardado. */
+    public function entregar(int $id)
+    {
+        $c = $this->colaboradorVisible($id);
+        if (!$c || !$c['cliente_id']) {
+            $this->error('Ese colaborador no tiene nada guardado.');
+            return redirect()->to('/gastos/colaboradores');
+        }
+        $forma = strtoupper((string) $this->request->getPost('forma_pago'));
+        $nota  = trim((string) $this->request->getPost('nota'));
+        $hecho = $this->enTransaccion(fn () => CobroService::devolverFavor(
+            (int) $c['cliente_id'],
+            (float) str_replace(',', '.', (string) $this->request->getPost('monto')),
+            $forma,
+            'Pago guardado entregado a ' . $c['nombre'] . ($nota !== '' ? '. ' . $nota : ''),
+            [
+                'empresa_id'  => (int) $this->empresaId(),
+                'sucursal_id' => (int) $this->sucursalId(),
+                'fuera_caja'  => $forma === 'EFECTIVO' && $this->request->getPost('de_caja') === '0',
+            ]
+        ));
+        if ($hecho !== null) {
+            $r = $hecho['r'];
+            $this->success('Se le entregaron $' . number_format($r['monto'], 2) . ' a ' . $c['nombre'] . ' (' . CobroService::etiqueta($r['forma_pago']) . '). Le queda guardado $' . number_format($r['favor'], 2) . '.');
+        }
+        return redirect()->to('/gastos/colaboradores/' . $id);
+    }
+
     public function pagar(): string
     {
-        $colabs = $this->listaColaboradores(true);
+        $colabs = array_values(array_filter($this->listaColaboradores(true), fn ($c) => !(int) $c['por_dia']));
         $ids    = array_map(fn ($c) => (int) $c['colaborador_id'], $colabs);
         $pagadas = [];
         if ($ids) {
@@ -157,18 +258,16 @@ class GastoController extends BaseController
         if ($c && !in_array((int) $c['sucursal_id'], $this->sucursalesIds(), true)) {
             $c = null;
         }
-        try {
+        $hecho = $this->enTransaccion(function () use ($c, $post) {
             if (!$c) {
                 throw new \RuntimeException('Elige el colaborador.');
             }
-            Db::begin();
-            $id = GastoService::pagarQuincena($post, (int) $this->empresaId(), (int) $this->sucursalId(), Auth::can('gastos.gestionar'), $this->request->getFile('foto'));
-            Db::commit();
-        } catch (\RuntimeException $e) {
-            Db::rollback();
-            $this->error($e->getMessage());
+            return GastoService::pagarQuincena($post, (int) $this->empresaId(), (int) $this->sucursalId(), Auth::can('gastos.gestionar'), $this->request->getFile('foto'));
+        });
+        if ($hecho === null) {
             return redirect()->back()->withInput();
         }
+        $id = (int) $hecho['r'];
         $g = Db::row("SELECT * FROM gastos WHERE gasto_id = ?", [$id]);
         AuditService::log('gastos.pagar_quincena', GastoService::numero($id) . ': ' . $g['descripcion'] . ' → pagado $' . number_format((float) $g['monto'], 2) . ' (' . $g['forma_pago'] . ($g['caja_id'] ? ', caja #' . $g['caja_id'] : '') . ')', $id, 'gasto', [], $this->empresaId());
         $this->success('Quincena pagada a ' . $c['nombre'] . ': $' . number_format((float) $g['monto'], 2) . ($g['caja_id'] ? ' (salió de tu caja).' : '.'));
@@ -181,17 +280,18 @@ class GastoController extends BaseController
             $this->error('Gasto no encontrado.');
             return redirect()->to('/gastos');
         }
-        try {
-            Db::begin();
-            $g = GastoService::anular($id, (int) $this->empresaId(), (string) $this->request->getPost('motivo'));
-            Db::commit();
-        } catch (\RuntimeException $e) {
-            Db::rollback();
-            $this->error($e->getMessage());
+        // El cliente del saldo guardado se lee antes de abrir la transacción (ver CobroService::anular)
+        $cobroId   = (int) Db::value("SELECT cobro_id FROM gastos WHERE gasto_id = ?", [$id]);
+        $clienteId = $cobroId ? CobroService::clienteDeCobro($cobroId) : null;
+        $hecho = $this->enTransaccion(fn () => GastoService::anular(
+            $id, (int) $this->empresaId(), (string) $this->request->getPost('motivo'), $this->sucursalesIds(), $clienteId
+        ));
+        if ($hecho === null) {
             return redirect()->back();
         }
+        $g = $hecho['r'];
         AuditService::log('gastos.anular', GastoService::numero($id) . ' anulado ($' . number_format((float) $g['monto'], 2) . '): ' . $this->request->getPost('motivo'), $id, 'gasto', ['gasto' => $g], $this->empresaId());
-        $this->success('Gasto ' . GastoService::numero($id) . ' anulado' . ($g['caja_movimiento_id'] ? '; el dinero volvió a la caja #' . $g['caja_id'] . '.' : '.'));
+        $this->success('Gasto ' . GastoService::numero($id) . ' anulado' . ($g['caja_movimiento_id'] ? '; el dinero volvió a la caja #' . $g['caja_id'] . '.' : ($g['cobro_id'] ? '; se quitó de lo guardado.' : '.')));
         return redirect()->back();
     }
 
@@ -214,6 +314,8 @@ class GastoController extends BaseController
         foreach ($colabs as &$c) {
             $c['adelantos'] = array_sum(array_map(fn ($a) => (float) $a['monto'], GastoService::adelantosPendientes((int) $c['colaborador_id'])));
             $c['ultimo']    = Db::row("SELECT gasto_id, periodo, monto, fecha FROM gastos WHERE colaborador_id = ? AND tipo = 'salario' AND estado = 'activo' ORDER BY periodo DESC, gasto_id DESC LIMIT 1", [$c['colaborador_id']]);
+            $c['guardado']  = $c['cliente_id'] ? CobroService::favor((int) $c['cliente_id'], (int) $this->empresaId()) : 0.0;
+            $c['trabajo']   = (int) $c['por_dia'] ? GastoService::trabajoDe($c) : '';
         }
         unset($c);
 
@@ -234,8 +336,38 @@ class GastoController extends BaseController
             $this->error('Colaborador no encontrado.');
             return redirect()->to('/gastos/colaboradores');
         }
+        // Lo guardado: la cuenta de cliente ligada, su saldo a favor y cómo se fue moviendo
+        $cliente     = $c['cliente_id']
+            ? Db::row("SELECT cliente_id, nombre, saldo_pendiente FROM clientes WHERE cliente_id = ? AND empresa_id = ?", [$c['cliente_id'], $this->empresaId()])
+            : null;
+        $favor       = $cliente ? CobroService::favor((int) $cliente['cliente_id'], (int) $this->empresaId()) : 0.0;
+        $movimientos = [];
+        if ($cliente) {
+            $p = [$cliente['cliente_id'], $this->empresaId()];
+            foreach (Db::all("SELECT fecha, monto, notas FROM cobros WHERE cliente_id = ? AND empresa_id = ? AND forma_pago = 'PAGO GUARDADO' ORDER BY fecha DESC LIMIT 30", $p) as $r) {
+                $movimientos[] = ['fecha' => $r['fecha'], 'que' => 'Guardado', 'detalle' => (string) $r['notas'], 'monto' => (float) $r['monto']];
+            }
+            foreach (Db::all("SELECT fecha, monto, forma_pago, motivo FROM favor_devoluciones WHERE cliente_id = ? AND empresa_id = ? ORDER BY fecha DESC LIMIT 30", $p) as $r) {
+                $movimientos[] = ['fecha' => $r['fecha'], 'que' => 'Entregado', 'detalle' => CobroService::etiqueta($r['forma_pago']) . ' · ' . $r['motivo'], 'monto' => -(float) $r['monto']];
+            }
+            foreach (Db::all(
+                "SELECT COALESCE(v.fecha, s.fecha) AS fecha, cv.monto, COALESCE(v.numero_factura, s.numero) AS numero
+                 FROM cobros_ventas cv JOIN cobros c ON c.cobro_id = cv.cobro_id
+                 LEFT JOIN ventas v ON v.venta_id = cv.venta_id LEFT JOIN saldos_anteriores s ON s.saldo_id = cv.saldo_id
+                 WHERE c.cliente_id = ? AND c.empresa_id = ? AND (cv.de_favor = 1 OR c.forma_pago = 'PAGO GUARDADO') ORDER BY COALESCE(v.fecha, s.fecha) DESC LIMIT 30", $p
+            ) as $r) {
+                $movimientos[] = ['fecha' => $r['fecha'], 'que' => 'Usado', 'detalle' => 'En ' . $r['numero'], 'monto' => -(float) $r['monto']];
+            }
+            usort($movimientos, fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']));
+        }
+
         return $this->render('gastos.colaborador', [
             'page_title'    => $c['nombre'],
+            'cliente'       => $cliente,
+            'favor'         => $favor,
+            'movimientos'   => array_slice($movimientos, 0, 30),
+            'trabajo'       => (int) $c['por_dia'] ? GastoService::trabajoDe($c) : '',
+            'caja'          => CajaService::abierta((int) Auth::id(), (int) $this->sucursalId()),
             'page_subtitle' => trim(($c['cargo'] ?: 'Colaborador') . ' · ' . $c['sucursal']),
             'c'             => $c,
             'pendientes'    => GastoService::adelantosPendientes($id),
@@ -255,6 +387,7 @@ class GastoController extends BaseController
         $nombre = trim((string) $this->request->getPost('nombre'));
         $suc    = (int) ($this->request->getPost('sucursal_id') ?: $this->sucursalId());
         $sueldo = round((float) ($this->request->getPost('sueldo_quincenal') ?? 0), 2);
+        $porDia = $this->request->getPost('por_dia') ? 1 : 0;
 
         if ($nombre === '' || $sueldo < 0 || !in_array($suc, $this->sucursalesIds(), true)) {
             $this->error($nombre === '' ? 'Escribe el nombre.' : 'Revisa la tienda y el sueldo.');
@@ -266,6 +399,7 @@ class GastoController extends BaseController
             'telefono'         => mb_substr(trim((string) $this->request->getPost('telefono')), 0, 40) ?: null,
             'sucursal_id'      => $suc,
             'sueldo_quincenal' => $sueldo,
+            'por_dia'          => $porDia,
             'notas'            => mb_substr(trim((string) $this->request->getPost('notas')), 0, 255) ?: null,
             'activo'           => $this->request->getPost('activo') === '0' ? 0 : 1,
         ];
@@ -287,6 +421,38 @@ class GastoController extends BaseController
     }
 
     // ── Auxiliares ───────────────────────────────────────────────────────────
+
+    /**
+     * Ejecuta $fn en una transacción: o se guarda todo o no se guarda nada. Devuelve ['r' => resultado], o null
+     * con el aviso ya puesto. Dentro de una transacción CI4 no lanza excepción si falla una consulta, por eso se
+     * revisa transStatus() antes del commit (y antes de mostrar un mensaje que pudo salir de esa falla).
+     */
+    private function enTransaccion(callable $fn): ?array
+    {
+        $generico = 'No se pudo guardar; no se registró nada.';
+        try {
+            Db::begin();
+            $r = $fn();
+            if (Db::conn()->transStatus() === false) {
+                Db::rollback();
+                log_message('error', 'Gastos: falló una consulta dentro de la transacción.');
+                $this->error($generico);
+                return null;
+            }
+            Db::commit();
+            return ['r' => $r];
+        } catch (\Throwable $e) {
+            $fallo = Db::conn()->transStatus() === false;
+            Db::rollback();
+            if (!$fallo && $e instanceof \RuntimeException && !$e instanceof DatabaseException) {
+                $this->error($e->getMessage());
+            } else {
+                log_message('error', 'Gastos: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
+                $this->error($generico);
+            }
+            return null;
+        }
+    }
 
     private function datosFormulario(): array
     {

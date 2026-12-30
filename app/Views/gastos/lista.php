@@ -89,14 +89,14 @@ $tipos = GastoService::TIPOS;
                     <?php if ($anulado): ?><div class="text-xs text-red-500">Anulado: <?= esc($g['motivo_anulacion']) ?></div><?php endif; ?>
                 </td>
                 <td class="px-4 py-2.5 whitespace-nowrap text-xs">
-                    <div class="font-semibold text-gray-700"><?= esc(ucfirst(strtolower($g['forma_pago']))) ?></div>
+                    <div class="font-semibold text-gray-700"><?= esc(GastoService::nombreForma($g['forma_pago'])) ?></div>
                     <div class="text-gray-400"><?= $g['caja_id'] ? 'de la caja #' . (int) $g['caja_id'] : ($g['forma_pago'] === 'EFECTIVO' ? 'fuera de la caja' : esc($g['referencia'] ?? '')) ?></div>
                 </td>
                 <td class="px-4 py-2.5 text-right font-bold whitespace-nowrap <?= $anulado ? 'line-through text-gray-400' : 'text-gray-900' ?>"><?= $m($g['monto']) ?></td>
                 <td class="px-4 py-2.5 text-xs text-gray-500"><?= esc($g['usuario']) ?></td>
                 <td class="px-4 py-2.5 whitespace-nowrap text-right">
                     <?php if ($g['comprobante']): ?><a href="/gastos/<?= (int) $g['gasto_id'] ?>/comprobante" target="_blank" title="Ver recibo" class="inline-flex w-8 h-8 rounded-lg items-center justify-center bg-sky-50 text-sky-600 hover:bg-sky-500 hover:text-white"><i class="fas fa-paperclip"></i></a><?php endif; ?>
-                    <?php if ($gestionar && !$anulado): ?><button type="button" title="Anular" @click="anular = { id: <?= (int) $g['gasto_id'] ?>, n: '<?= GastoService::numero((int) $g['gasto_id']) ?>', caja: <?= $g['caja_id'] ? 'true' : 'false' ?> }; motivo = ''" class="inline-flex w-8 h-8 rounded-lg items-center justify-center bg-red-50 text-red-500 hover:bg-red-500 hover:text-white"><i class="fas fa-ban"></i></button><?php endif; ?>
+                    <?php if ($gestionar && !$anulado): ?><button type="button" title="Anular" @click="anular = { id: <?= (int) $g['gasto_id'] ?>, n: '<?= GastoService::numero((int) $g['gasto_id']) ?>', caja: <?= $g['caja_id'] ? 'true' : 'false' ?>, guardado: <?= $g['cobro_id'] ? 'true' : 'false' ?> }; motivo = ''" class="inline-flex w-8 h-8 rounded-lg items-center justify-center bg-red-50 text-red-500 hover:bg-red-500 hover:text-white"><i class="fas fa-ban"></i></button><?php endif; ?>
                 </td>
             </tr>
         <?php endforeach; ?>
@@ -111,8 +111,9 @@ $tipos = GastoService::TIPOS;
         <?= csrf_field() ?>
         <h3 class="text-lg font-bold text-gray-800 mb-1">Anular gasto <span x-text="anular?.n"></span></h3>
         <p class="text-sm text-gray-500 mb-3" x-show="anular?.caja">El dinero vuelve a entrar en la caja (si sigue abierta).</p>
+        <p class="text-sm text-gray-500 mb-3" x-show="anular?.guardado">Se quita de lo que la persona tiene guardado (no se puede si ya lo usó o se le entregó).</p>
         <label class="form-label">¿Por qué se anula?</label>
-        <input type="text" name="motivo" x-model="motivo" required maxlength="200" class="w-full rounded-lg border-gray-300 text-sm" placeholder="Se registró dos veces, monto equivocado…">
+        <input type="text" name="motivo" x-model="motivo" required maxlength="200" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" placeholder="Se registró dos veces, monto equivocado…">
         <div class="flex justify-end gap-2 mt-4">
             <button type="button" @click="anular = null" class="px-4 py-2 rounded-lg text-sm bg-gray-100 text-gray-700">Cancelar</button>
             <button class="px-4 py-2 rounded-lg text-sm bg-red-500 text-white font-semibold" :disabled="!motivo.trim()">Anular</button>

@@ -20,7 +20,7 @@ final class CobroService
     public const FORMAS = ['EFECTIVO', 'YAPPY', 'TARJETA', 'TRANSFERENCIA', 'CHEQUE'];
 
     /** Cobros que no son dinero recibido hoy (formas internas): nunca se aceptan desde las pantallas. */
-    public const SIN_DINERO = ['DEVOLUCION', 'SALDO INICIAL'];
+    public const SIN_DINERO = ['DEVOLUCION', 'SALDO INICIAL', 'PAGO GUARDADO'];
 
     /** Formas en que se le puede devolver al cliente su saldo a favor. */
     public const FORMAS_DEVOLVER = ['EFECTIVO', 'YAPPY', 'TRANSFERENCIA'];
@@ -29,6 +29,7 @@ final class CobroService
         'EFECTIVO' => 'Efectivo', 'YAPPY' => 'Yappy', 'TRANSFERENCIA' => 'Transferencia', 'TARJETA' => 'Tarjeta', 'CHEQUE' => 'Cheque',
         'CREDITO' => 'Crédito', 'SALDO_FAVOR' => 'Saldo a favor',
         'DEVOLUCION' => 'Devolución de producto', 'SALDO INICIAL' => 'Saldo a favor inicial',
+        'PAGO GUARDADO' => 'Pago guardado (trabajo)',
     ];
 
     public static function etiqueta(string $forma): string
@@ -370,7 +371,8 @@ final class CobroService
      * saldos anteriores donde estaba aplicado. El llamador abre y cierra la transacción.
      *
      * @param array $ctx empresa_id, sucursales (ids a los que el usuario tiene acceso) y cliente_id
-     *                   (clienteDeCobro(), leído antes de abrir la transacción)
+     *                   (clienteDeCobro(), leído antes de abrir la transacción). desde_gasto = true solo
+     *                   cuando lo pide GastoService::anular (un 'PAGO GUARDADO' no se anula suelto)
      * @return array{cobro_id:int, numero:string, monto:float, cliente_id:int, saldo_antes:float, saldo:float, favor:float}
      */
     public static function anular(int $cobroId, string $motivo, array $ctx): array
@@ -410,6 +412,11 @@ final class CobroService
         $monto    = round((float) $c['monto'], 2);
         $aplicado = round(array_sum(array_map(fn ($f) => (float) $f['monto'], $filas)), 2);
         $aFavor   = round((float) $c['a_favor'], 2);
+        if ($c['forma_pago'] === 'PAGO GUARDADO' && ($ctx['desde_gasto'] ?? false) !== true) {
+            $gasto = (int) Db::value("SELECT gasto_id FROM gastos WHERE cobro_id = ? LIMIT 1", [$cobroId]);
+            throw new \RuntimeException("No se puede anular {$c['numero']}: es el pago guardado de un trabajo; anula el gasto"
+                . ($gasto ? ' ' . GastoService::numero($gasto) : '') . '.');
+        }
         if ($c['forma_pago'] === 'DEVOLUCION') {
             throw new \RuntimeException("No se puede anular {$c['numero']}: es el saldo a favor que dejó una devolución de producto.");
         }
@@ -499,7 +506,7 @@ final class CobroService
      * Devuelve al cliente (todo o parte) de su saldo a favor. EFECTIVO sale de la caja abierta de quien
      * devuelve; YAPPY / TRANSFERENCIA solo se registran. El llamador abre y cierra la transacción.
      *
-     * @param array $ctx empresa_id, sucursal_id
+     * @param array $ctx empresa_id, sucursal_id, fuera_caja (EFECTIVO que no sale de ninguna caja)
      * @return array{id:int, monto:float, forma_pago:string, favor:float}
      */
     public static function devolverFavor(int $clienteId, float $monto, string $forma, string $motivo, array $ctx): array
@@ -530,7 +537,8 @@ final class CobroService
         }
 
         $cajaId = null;
-        if ($forma === 'EFECTIVO') {
+        $fueraCaja = $forma === 'EFECTIVO' && ($ctx['fuera_caja'] ?? false) === true;
+        if ($forma === 'EFECTIVO' && !$fueraCaja) {
             $cajaId = CajaService::abiertaId((int) $ctx['sucursal_id']);
             if (!$cajaId) {
                 throw new \RuntimeException('Para devolver efectivo abre tu caja primero (o devuélvelo por Yappy / transferencia).');
@@ -554,7 +562,7 @@ final class CobroService
         ]);
         $queda = self::favor($clienteId, (int) $ctx['empresa_id']);
         AuditService::log('clientes.devolver_favor',
-            'Saldo a favor devuelto a ' . $cliente['nombre'] . ': $' . number_format($monto, 2) . " {$forma}. Motivo: {$motivo}. Queda \$" . number_format($queda, 2),
+            'Saldo a favor devuelto a ' . $cliente['nombre'] . ': $' . number_format($monto, 2) . " {$forma}" . ($fueraCaja ? ' (fuera de la caja)' : '') . ". Motivo: {$motivo}. Queda \$" . number_format($queda, 2),
             $clienteId, 'cliente', ['id' => $id, 'monto' => $monto, 'forma_pago' => $forma, 'motivo' => $motivo, 'cobros' => $detalle],
             (int) $ctx['empresa_id']);
 

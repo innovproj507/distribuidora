@@ -56,7 +56,7 @@ $variasTiendas = count(array_unique(array_column($colabs, 'sucursal_id'))) > 1;
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
         <div>
             <label class="form-label">2. ¿Qué quincena?</label>
-            <select name="periodo" x-model="periodo" class="w-full sm:w-auto rounded-lg border-gray-300 text-sm">
+            <select name="periodo" x-model="periodo" class="w-full sm:w-auto rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
                 <?php foreach ($periodos as $k => $nom): ?><option value="<?= $k ?>"><?= esc($nom) ?></option><?php endforeach; ?>
             </select>
             <p class="text-sm text-red-600 font-semibold mt-1" x-show="sel.pagadas.includes(periodo)"><i class="fas fa-circle-exclamation mr-1"></i>Esa quincena ya se le pagó.</p>
@@ -79,12 +79,12 @@ $variasTiendas = count(array_unique(array_column($colabs, 'sucursal_id'))) > 1;
             <div>
                 <label class="form-label">3. Monto que se le paga</label>
                 <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                    <input type="number" name="monto" step="0.01" min="0" x-model="monto" @input="tocado = true" class="w-full pl-7 rounded-lg border-gray-300 text-lg font-bold" inputmode="decimal"></div>
+                    <input type="number" name="monto" step="0.01" min="0" x-model="monto" @input="tocado = true" class="w-full pl-7 rounded-lg border border-gray-300 bg-white px-3 py-2 text-lg font-bold" inputmode="decimal"></div>
                 <p class="text-xs text-gray-400 mt-1">Si pagas más o menos (horas extra, bono, descuento), cámbialo y explica en la nota.</p>
             </div>
             <div x-show="distinto()">
                 <label class="form-label">Nota <span class="text-red-500">*</span></label>
-                <input type="text" name="nota" x-model="nota" maxlength="150" class="w-full rounded-lg border-gray-300 text-sm" placeholder="Ej.: + 4 horas extra, − faltó un día">
+                <input type="text" name="nota" x-model="nota" maxlength="150" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" placeholder="Ej.: + 4 horas extra, − faltó un día">
             </div>
         </div>
 
@@ -102,8 +102,8 @@ $variasTiendas = count(array_unique(array_column($colabs, 'sucursal_id'))) > 1;
                 <label class="flex items-center gap-2 <?= $caja ? '' : 'opacity-50' ?>"><input type="radio" name="de_caja" value="1" @change="deCaja = true" :checked="deCaja" <?= $caja ? '' : 'disabled' ?>> Sale del efectivo de mi caja <?= $caja ? '(#' . (int) $caja['caja_id'] . ')' : '(no tienes caja abierta)' ?></label>
                 <label class="flex items-center gap-2"><input type="radio" name="de_caja" value="0" @change="deCaja = false" :checked="!deCaja"> Fuera de la caja</label>
             </div>
-            <div x-show="forma !== 'EFECTIVO'" class="mt-3"><input type="text" name="referencia" maxlength="100" placeholder="Referencia / nº de operación (opcional)" class="w-full rounded-lg border-gray-300 text-sm"></div>
-            <div class="mt-3 max-w-xs"><label class="form-label">Fecha del pago</label><input type="date" name="fecha" value="<?= $hoy ?>" max="<?= $hoy ?>" class="w-full rounded-lg border-gray-300 text-sm"></div>
+            <div x-show="forma !== 'EFECTIVO'" class="mt-3"><input type="text" name="referencia" maxlength="100" placeholder="Referencia / nº de operación (opcional)" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"></div>
+            <div class="mt-3 max-w-xs"><label class="form-label">Fecha del pago</label><input type="date" name="fecha" value="<?= $hoy ?>" max="<?= $hoy ?>" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"></div>
             <?php else: ?>
             <input type="hidden" name="forma_pago" value="EFECTIVO"><input type="hidden" name="de_caja" value="1">
             <p class="text-sm text-gray-700"><i class="fas fa-money-bill-wave text-emerald-600 mr-1"></i> Efectivo de tu caja<?= $caja ? ' #' . (int) $caja['caja_id'] : '' ?>.</p>

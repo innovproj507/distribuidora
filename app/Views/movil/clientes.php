@@ -270,8 +270,8 @@ function marcaTarjeta(tarjeta, clase, fondo, color, texto) {
 // Saldo negativo = a favor del cliente
 function textoSaldo(n) { return Number(n) < -0.004 ? 'a favor ' + dinero(Math.abs(n)) : dinero(Math.max(0, Number(n))); }
 
-const FORMAS_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial' };
-const SIN_DINERO = ['DEVOLUCION', 'SALDO INICIAL'];
+const FORMAS_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial', 'PAGO GUARDADO': 'Pago guardado (trabajo)' };
+const SIN_DINERO = ['DEVOLUCION', 'SALDO INICIAL', 'PAGO GUARDADO'];
 function nombreForma(f) { return FORMAS_PAGO[f] || f; }
 
 function verCliente(c) {

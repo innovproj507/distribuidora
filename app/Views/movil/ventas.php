@@ -159,7 +159,7 @@ $totalHoy = (float) ($totalHoy ?? 0);
 
 <?php $this->section('extra_js'); ?>
 <script src="/assets/js/foto-producto.js?v=1"></script>
-<script src="/assets/js/ticket.js?v=8"></script>
+<script src="/assets/js/ticket.js?v=9"></script>
 <script>
 document.getElementById('input-busqueda').addEventListener('input', function () {
   const q = this.value.trim().toLowerCase();
@@ -174,7 +174,7 @@ document.getElementById('input-busqueda').addEventListener('input', function () 
 
 let ventaActual = null;
 
-const NOMBRES_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', MIXTO: 'Mixto', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial' };
+const NOMBRES_PAGO = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CHEQUE: 'Cheque', CREDITO: 'Crédito', MIXTO: 'Mixto', SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolución de producto', 'SALDO INICIAL': 'Saldo a favor inicial', 'PAGO GUARDADO': 'Pago guardado (trabajo)' };
 function nombrePago(f) { return NOMBRES_PAGO[f] || f; }
 /** "Efectivo $5.00" · "Pagado con saldo a favor $3.00" */
 function textoPago(p) { return (p.forma_pago === 'SALDO_FAVOR' ? 'Pagado con saldo a favor' : nombrePago(p.forma_pago)) + ' ' + dinero(p.monto); }

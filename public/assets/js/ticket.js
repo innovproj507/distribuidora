@@ -105,7 +105,7 @@
     if (Number(v.itbms) > 0) dosColumnas('ITBMS', dinero(v.itbms)).forEach(function (x) { izq(x); });
     dosColumnas('TOTAL', dinero(v.total), 16).forEach(function (x) { izq(x, { b: true, g: true }); });
     const nombres = { EFECTIVO: 'Efectivo', YAPPY: 'Yappy', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', CREDITO: 'Credito', CHEQUE: 'Cheque',
-      SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolucion', 'SALDO INICIAL': 'Saldo inicial' };
+      SALDO_FAVOR: 'Saldo a favor', DEVOLUCION: 'Devolucion', 'SALDO INICIAL': 'Saldo inicial', 'PAGO GUARDADO': 'Pago guardado' };
     if ((v.pagos || []).length) {
       izq('');
       v.pagos.forEach(function (p) {

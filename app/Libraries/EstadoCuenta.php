@@ -295,7 +295,10 @@ final class EstadoCuenta
         $devuelto = round((float) ($ab['favor_devuelto'] ?? 0), 2);
         $parcial  = $suma + $aFavor + $devuelto < (float) $ab['monto'] - 0.004;
         // Las mismas reglas de CobroService::anular(), en el mismo orden
+        $gasto  = $ab['forma_pago'] === 'PAGO GUARDADO'
+            ? (int) Db::value("SELECT gasto_id FROM gastos WHERE cobro_id = ? LIMIT 1", [$ab['cobro_id']]) : 0;
         $motivo = match (true) {
+            $ab['forma_pago'] === 'PAGO GUARDADO' => 'Es el pago guardado de un trabajo; anula el gasto' . ($gasto ? ' ' . GastoService::numero($gasto) : '') . '.',
             $ab['forma_pago'] === 'DEVOLUCION' => 'Es el saldo a favor que dejó una devolución de producto.',
             $devuelto > 0.004 => 'Ya se le devolvió $' . number_format($devuelto, 2) . ' de ese saldo a favor al cliente.',
             $usadoEn !== [] => 'Parte de este depósito ya se usó en ' . implode(', ', array_keys($usadoEn)) . '.',

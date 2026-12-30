@@ -157,7 +157,7 @@ $grupos = array_values(array_filter($grupos, fn ($g) => $g['items']));
 <?php $this->endSection(); ?>
 
 <?php $this->section('extra_js'); ?>
-<script src="/assets/js/ticket.js?v=8"></script>
+<script src="/assets/js/ticket.js?v=9"></script>
 <script>
 // ── Impresora de tickets (la elección queda guardada en este celular) ──
 const AYUDA_IMPRESORA = {

@@ -37,6 +37,7 @@ $routes->group('', ['filter' => ['auth', 'sucursal']], static function ($routes)
     $routes->get('gastos/colaboradores', 'GastoController::colaboradores', ['filter' => 'permiso:gastos.ver,gastos.crear']);
     $routes->get('gastos/colaboradores/(:num)', 'GastoController::colaborador/$1', ['filter' => 'permiso:gastos.ver,gastos.crear']);
     $routes->post('gastos/colaboradores/guardar', 'GastoController::guardarColaborador', ['filter' => 'permiso:gastos.gestionar']);
+    $routes->post('gastos/colaboradores/(:num)/entregar', 'GastoController::entregar/$1', ['filter' => 'permiso:gastos.gestionar']);
 
     // Mini-API del POS (JSON)
     $routes->get('api/productos/buscar', 'VentaController::apiBuscarProductos');
