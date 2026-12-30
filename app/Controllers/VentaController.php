@@ -574,6 +574,32 @@ class VentaController extends BaseController
     // ── Mini-API del POS (sesión, JSON) ──────────────────────────────────────
 
     /**
+     * POS → «Devolución»: facturas de esta tienda (no anuladas) para elegir de cuál se devuelve.
+     * Sin búsqueda: las 15 más recientes; con búsqueda: por número o cliente, hasta 25.
+     */
+    public function facturasParaDevolucion()
+    {
+        $q      = trim((string) ($this->request->getGet('q') ?? ''));
+        $where  = "v.sucursal_id = ? AND v.estado <> 'anulada'";
+        $params = [$this->sucursalId()];
+        if ($q !== '') {
+            $where .= ' AND (v.numero_factura LIKE ? OR c.nombre LIKE ?)';
+            $params[] = "%{$q}%";
+            $params[] = "%{$q}%";
+        }
+        $filas = Db::all(
+            "SELECT v.venta_id, v.numero_factura, v.fecha, v.total, c.nombre AS cliente
+             FROM ventas v LEFT JOIN clientes c ON v.cliente_id = c.cliente_id
+             WHERE {$where} ORDER BY v.venta_id DESC LIMIT " . ($q !== '' ? 25 : 15),
+            $params
+        );
+        foreach ($filas as &$f) {
+            $f['fecha'] = date('d/m/Y h:i a', strtotime((string) $f['fecha']));
+        }
+        return $this->response->setJSON(['ventas' => $filas]);
+    }
+
+    /**
      * Búsqueda: primero coincidencia exacta de código / código de barras (lector),
      * si no hay, búsqueda parcial (nombre con todas las palabras, en cualquier orden).
      */

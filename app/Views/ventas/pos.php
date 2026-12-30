@@ -190,6 +190,28 @@
                             </div>
                         </div>
 
+                        <?php if (\App\Libraries\Auth::can('ventas.anular')): ?>
+                        <!-- Devolución: buscar la factura y abrirla, ahí se devuelve producto por producto -->
+                        <div class="relative">
+                            <button id="btn-devolucion" type="button"
+                                class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all group">
+                                <i class="fas fa-rotate-left mr-2 text-slate-400 group-hover:text-red-500"></i>Devolución
+                            </button>
+                            <div id="panel-devolucion"
+                                class="hidden absolute top-full mt-2 left-0 w-[440px] bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
+                                <div class="px-4 py-3 bg-red-50 border-b border-red-100">
+                                    <div class="text-sm font-bold text-red-800"><i class="fas fa-rotate-left mr-1"></i> ¿De qué factura es la devolución?</div>
+                                    <div class="text-[11px] text-red-700 mt-0.5">Elige la factura; se abre y ahí pulsas «Devolver» en el producto.</div>
+                                </div>
+                                <div class="px-3 py-2 border-b border-gray-100">
+                                    <input type="text" id="buscar-devolucion" placeholder="Número de factura o nombre del cliente..." autocomplete="off"
+                                        class="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 bg-gray-50">
+                                </div>
+                                <div id="lista-devolucion" class="max-h-80 overflow-y-auto divide-y divide-gray-50"></div>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+
                         <?php if (\App\Libraries\Auth::can('usuarios.gestionar')): ?>
                         <a href="/configuracion" class="flex items-center px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all group" title="Configurar descuentos POS">
                             <i class="fas fa-cog mr-2 text-slate-400 group-hover:text-amber-500"></i>Configuración
@@ -1590,6 +1612,47 @@
             }
             return true;
         }
+
+        /* ── Devolución: facturas recientes de esta tienda → detalle de la venta (botón Devolver por línea) ── */
+        (function () {
+            var btn = document.getElementById('btn-devolucion');
+            if (!btn) return;
+            var panel = document.getElementById('panel-devolucion');
+            var input = document.getElementById('buscar-devolucion');
+            var lista = document.getElementById('lista-devolucion');
+            var timer = null;
+            function cargar(q) {
+                lista.innerHTML = '<div class="px-4 py-6 text-center text-xs text-gray-400"><i class="fas fa-spinner fa-spin mr-1"></i> Buscando...</div>';
+                fetch('/ventas/pos/facturas?q=' + encodeURIComponent(q), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        var v = d.ventas || [];
+                        if (!v.length) { lista.innerHTML = '<div class="px-4 py-6 text-center text-xs text-gray-400">No hay facturas con eso</div>'; return; }
+                        lista.innerHTML = v.map(function (x) {
+                            return '<a href="/ventas/venta/' + parseInt(x.venta_id, 10) + '" target="_blank" class="flex items-center justify-between px-4 py-2.5 hover:bg-red-50">' +
+                                '<div><div class="text-xs font-bold text-slate-700">' + escHtml(x.numero_factura) + '</div>' +
+                                '<div class="text-[11px] text-gray-500">' + escHtml(x.cliente || 'Consumidor final') + ' · ' + escHtml(x.fecha) + '</div></div>' +
+                                '<div class="text-right"><div class="text-sm font-bold text-slate-800">$' + Number(x.total).toFixed(2) + '</div>' +
+                                '<div class="text-[11px] text-red-600 font-semibold">Abrir <i class="fas fa-arrow-up-right-from-square"></i></div></div></a>';
+                        }).join('');
+                    })
+                    .catch(function () { lista.innerHTML = '<div class="px-4 py-4 text-center text-xs text-red-400">No se pudieron cargar las facturas</div>'; });
+            }
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var abrir = panel.classList.contains('hidden');
+                panel.classList.toggle('hidden', !abrir);
+                if (abrir) { input.value = ''; cargar(''); setTimeout(function () { input.focus(); }, 80); }
+            });
+            input.addEventListener('input', function () {
+                clearTimeout(timer);
+                var q = input.value.trim();
+                timer = setTimeout(function () { cargar(q); }, 350);
+            });
+            document.addEventListener('click', function (e) {
+                if (!panel.contains(e.target) && e.target !== btn) panel.classList.add('hidden');
+            });
+        })();
 
         /* ── Panel de cotizaciones activas ── */
         var panelCotizacionesAbierto = false;
