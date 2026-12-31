@@ -11,15 +11,17 @@
 
   var css = ''
     + '.dlg-fondo{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;animation:dlgf .15s ease-out}'
-    + '.dlg{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);width:100%;max-width:420px;padding:22px 22px 18px;font-family:inherit;animation:dlgp .18s ease-out}'
-    + '.dlg-cab{display:flex;gap:12px;align-items:flex-start}'
-    + '.dlg-ico{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}'
+    + '.dlg{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);width:100%;max-width:420px;padding:22px 22px 18px;font-family:inherit;animation:dlgp .18s ease-out;box-sizing:border-box;display:flex;flex-direction:column;max-height:calc(100vh - 32px)}'
+    + '@supports (height:100dvh){.dlg-fondo{height:100dvh;bottom:auto}.dlg{max-height:calc(100dvh - 32px)}}'
+    + '.dlg-cab{display:flex;gap:12px;align-items:stretch;flex:0 1 auto;min-height:0}'
+    + '.dlg-cuerpo{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 auto}'
+    + '.dlg-ico{flex:none;align-self:flex-start;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}'
     + '.dlg-ico.info{background:#e0f2fe;color:#0369a1}.dlg-ico.ok{background:#dcfce7;color:#15803d}.dlg-ico.error{background:#fee2e2;color:#dc2626}.dlg-ico.pregunta{background:#fef3c7;color:#b45309}'
-    + '.dlg-tit{font-weight:700;font-size:16px;color:#111827;margin:0 0 4px}'
-    + '.dlg-msg{font-size:14px;color:#4b5563;white-space:pre-line;word-break:break-word;line-height:1.45}'
-    + '.dlg-in{width:100%;margin-top:14px;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px;box-sizing:border-box;outline:none}'
+    + '.dlg-tit{font-weight:700;font-size:16px;color:#111827;margin:0 0 4px;flex:none}'
+    + '.dlg-msg{font-size:14px;color:#4b5563;white-space:pre-line;word-break:break-word;line-height:1.45;overflow-y:auto;min-height:0;overscroll-behavior:contain}'
+    + '.dlg-in{flex:none;width:100%;margin-top:14px;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px;box-sizing:border-box;outline:none}'
     + '.dlg-in:focus{border-color:#14532d;box-shadow:0 0 0 3px rgba(20,83,45,.15)}'
-    + '.dlg-bot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}'
+    + '.dlg-bot{flex:none;display:flex;justify-content:flex-end;gap:8px;margin-top:18px}'
     + '.dlg-bot button{padding:9px 18px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid transparent}'
     + '.dlg-cancel{background:#fff;border-color:#d1d5db!important;color:#4b5563}.dlg-cancel:hover{background:#f3f4f6}'
     + '.dlg-ok{background:#14532d;color:#fff}.dlg-ok:hover{background:#166534}.dlg-ok.peligro{background:#dc2626}.dlg-ok.peligro:hover{background:#b91c1c}'
@@ -51,7 +53,7 @@
       ico.className = 'dlg-ico ' + o.tipo;
       ico.textContent = ICONOS[o.tipo] || 'i';
       var cuerpo = document.createElement('div');
-      cuerpo.style.minWidth = '0';
+      cuerpo.className = 'dlg-cuerpo';
       if (o.titulo) { var t = document.createElement('p'); t.className = 'dlg-tit'; t.textContent = o.titulo; cuerpo.appendChild(t); }
       var msg = document.createElement('div');
       msg.className = 'dlg-msg';
@@ -82,6 +84,7 @@
       fondo.appendChild(caja);
 
       var previo = document.activeElement;
+      var largo = false; // el texto no cabe y se desplaza
       function cerrar(valor) {
         document.removeEventListener('keydown', tecla, true);
         fondo.remove();
@@ -92,14 +95,26 @@
       function rechazar() { cerrar(o.pedir ? null : (o.cancelar ? false : true)); }
       function tecla(e) {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rechazar(); }
-        else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); aceptar(); }
+        else if (e.key === 'Enter') {
+          e.preventDefault(); e.stopPropagation();
+          var foco = document.activeElement;
+          if (cancel && foco === cancel) rechazar();
+          else if (foco === ok || foco === input) aceptar();
+          // Con un texto largo y botón Cancelar, Enter sobre el texto no acepta nada sin querer
+          else if (!(largo && cancel)) aceptar();
+        }
       }
       ok.addEventListener('click', aceptar);
       if (cancel) cancel.addEventListener('click', rechazar);
       fondo.addEventListener('mousedown', function (e) { if (e.target === fondo && o.cancelar) rechazar(); });
       document.addEventListener('keydown', tecla, true);
       document.body.appendChild(fondo);
-      if (input) { input.focus(); input.select(); } else { ok.focus(); }
+      largo = msg.scrollHeight > msg.clientHeight + 1;
+      if (largo) msg.tabIndex = 0; // se puede enfocar y mover con las flechas
+      if (input) { input.focus({ preventScroll: true }); input.select(); }
+      else if (largo && cancel) msg.focus({ preventScroll: true });
+      else ok.focus({ preventScroll: true });
+      msg.scrollTop = 0;
     });
   }
 

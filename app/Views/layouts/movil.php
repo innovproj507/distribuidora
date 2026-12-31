@@ -116,7 +116,7 @@ $tiendaAzul   = tienda_azul($sucursal_actual ?? null);
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <?php endif; ?>
-<script src="/assets/js/dialogos.js?v=1"></script>
+<script src="/assets/js/dialogos.js?v=2"></script>
 <script src="/movil/app.js?v=6"></script>
 <script>
 // Seguro contra caché vieja: si llegó un app.js anterior (le falta desglose), actualiza el service worker y recarga una vez
